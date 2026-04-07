@@ -1,0 +1,142 @@
+{
+  "project_info": {
+    "project_number": "703665128118",
+    "project_id": "tago-6b7e7",
+    "storage_bucket": "tago-6b7e7.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:703665128118:android:0c2e71ed03c8316dbb9c17",
+        "android_client_info": {
+          "package_name": "com.example.admin_tago"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "703665128118-2o3egpkh0lcem8knjb98ib6pcm6d2fdg.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBvRJNjZ24MCfNGzqV3OS80LcJFKpgnUqA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "703665128118-2o3egpkh0lcem8knjb98ib6pcm6d2fdg.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "703665128118-n8r6na1rqjpumm5bscvg4upq4dae0lpd.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.goCard"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:703665128118:android:0f694e69c3ae7bd2bb9c17",
+        "android_client_info": {
+          "package_name": "com.example.go_card"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "703665128118-okgfqanp35vsndo64tdf1haanb346p9q.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.go_card",
+            "certificate_hash": "24c91d7c8e583d07f0bbed4f8e7f6c6910a71012"
+          }
+        },
+        {
+          "client_id": "703665128118-2o3egpkh0lcem8knjb98ib6pcm6d2fdg.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBvRJNjZ24MCfNGzqV3OS80LcJFKpgnUqA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "703665128118-2o3egpkh0lcem8knjb98ib6pcm6d2fdg.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "703665128118-n8r6na1rqjpumm5bscvg4upq4dae0lpd.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.goCard"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:703665128118:android:8d409dd5cc151ed8bb9c17",
+        "android_client_info": {
+          "package_name": "com.heygo.tago"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "703665128118-7hh6b4gqddl6dattudg8qvbqocilhfhf.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.heygo.tago",
+            "certificate_hash": "24c91d7c8e583d07f0bbed4f8e7f6c6910a71012"
+          }
+        },
+        {
+          "client_id": "703665128118-ero4jadlkv0tvgk56omngqss5n25npdj.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.heygo.tago",
+            "certificate_hash": "b055ae2059cda0688651c3adf3d14c7b217a79ec"
+          }
+        },
+        {
+          "client_id": "703665128118-2o3egpkh0lcem8knjb98ib6pcm6d2fdg.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBvRJNjZ24MCfNGzqV3OS80LcJFKpgnUqA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "703665128118-2o3egpkh0lcem8knjb98ib6pcm6d2fdg.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "703665128118-n8r6na1rqjpumm5bscvg4upq4dae0lpd.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.goCard"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
