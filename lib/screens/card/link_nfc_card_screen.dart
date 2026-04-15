@@ -9,6 +9,7 @@ import '../../services/nfc_service.dart';
 import '../../services/qr_service.dart';
 import '../../utils/app_theme.dart';
 import '../../utils/local_file_image.dart';
+import '../../utils/public_card_templates.dart';
 import '../../widgets/ai_spark_loading.dart';
 import '../../widgets/app_text_field.dart';
 import '../contacts/contact_detail_screen.dart';
@@ -165,6 +166,8 @@ class _LinkNfcCardScreenState extends State<LinkNfcCardScreen> {
       website: website,
       linkedin: linkedin,
       description: description,
+      selectedTemplate:
+          savedCard?.selectedTemplate ?? defaultPublicCardTemplateId,
       profilePhotoPath: savedCard?.profilePhotoPath,
       appLinks: savedCard?.appLinks ?? const <String, String>{},
       leadCaptureEnabled: false,
@@ -187,7 +190,8 @@ class _LinkNfcCardScreenState extends State<LinkNfcCardScreen> {
       return;
     }
 
-    final payload = context.read<QrService>().createPayloadFromUser(cardToWrite);
+    final payload =
+        context.read<QrService>().createPayloadFromUser(cardToWrite);
     setState(() {
       _isScanning = true;
       _statusText = 'Listening for an NFC tag...';
@@ -243,7 +247,8 @@ class _LinkNfcCardScreenState extends State<LinkNfcCardScreen> {
 
       if (contact == null) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('This NFC tag does not contain a card.')),
+          const SnackBar(
+              content: Text('This NFC tag does not contain a card.')),
         );
         return;
       }
@@ -337,7 +342,8 @@ class _LinkNfcCardScreenState extends State<LinkNfcCardScreen> {
                     hasSavedCard: card != null,
                     onChanged: (source) {
                       setState(() => _writeSource = source);
-                      if (source == _NfcWriteSource.customCard && card != null) {
+                      if (source == _NfcWriteSource.customCard &&
+                          card != null) {
                         _seedCustomFields(card);
                       }
                     },

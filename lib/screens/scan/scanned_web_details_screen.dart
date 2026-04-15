@@ -28,6 +28,14 @@ class _ScannedWebDetailsScreenState extends State<ScannedWebDetailsScreen> {
   late final Uri? _launchUri = _tryParseWebUri(_trimmedValue);
   late final String? _publicCardToken =
       _qrService.extractPublicCardTokenFromUrl(_trimmedValue);
+  late final String? _publicCardId = switch (_publicCardToken) {
+    final String token => _qrService.parseCardId(token),
+    null => null,
+  };
+  late final String? _publicUserId = switch (_publicCardToken) {
+    final String token => _qrService.parseUserId(token),
+    null => null,
+  };
   late final UserModel? _scannedUser = switch (_publicCardToken) {
     final String token => _qrService.parseUserFromToken(token),
     null => null,
@@ -91,6 +99,10 @@ class _ScannedWebDetailsScreenState extends State<ScannedWebDetailsScreen> {
     final host = uri?.host.trim() ?? '';
     final path = uri?.path.trim() ?? '';
     final scannedUser = _scannedUser;
+    final hasPublicCardLink = _publicCardToken != null &&
+        (scannedUser != null ||
+            (_publicCardId?.isNotEmpty == true) ||
+            (_publicUserId?.isNotEmpty == true));
 
     return Scaffold(
       appBar: AppBar(title: const Text('Scanned Details')),
@@ -99,12 +111,16 @@ class _ScannedWebDetailsScreenState extends State<ScannedWebDetailsScreen> {
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
           children: [
             _HeaderCard(
-              title: scannedUser == null
-                  ? 'Web Link Scanned'
-                  : 'Digital Card Scanned',
-              subtitle: scannedUser == null
-                  ? 'Review the scanned link before opening it in Chrome, Safari, or your default browser.'
-                  : 'This QR contains a digital card link. You can preview the card here or open it in the browser.',
+              title: hasPublicCardLink
+                  ? 'Digital Card Scanned'
+                  : scannedUser == null
+                      ? 'Web Link Scanned'
+                      : 'Digital Card Scanned',
+              subtitle: hasPublicCardLink
+                  ? 'This QR contains a digital card link. You can preview the card here or open it in the browser.'
+                  : scannedUser == null
+                      ? 'Review the scanned link before opening it in Chrome, Safari, or your default browser.'
+                      : 'This QR contains a digital card link. You can preview the card here or open it in the browser.',
             ),
             const SizedBox(height: 16),
             if (scannedUser != null)
@@ -132,6 +148,16 @@ class _ScannedWebDetailsScreenState extends State<ScannedWebDetailsScreen> {
                   _DetailRow(
                     label: 'Website',
                     value: _fallbackValue(scannedUser.website),
+                  ),
+                ],
+              )
+            else if (hasPublicCardLink)
+              const _DetailsCard(
+                title: 'Card Preview',
+                children: [
+                  _DetailRow(
+                    label: 'Status',
+                    value: 'Preview available',
                   ),
                 ],
               )
@@ -168,7 +194,7 @@ class _ScannedWebDetailsScreenState extends State<ScannedWebDetailsScreen> {
               ],
             ),
             const SizedBox(height: 20),
-            if (scannedUser != null) ...[
+            if (hasPublicCardLink) ...[
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(

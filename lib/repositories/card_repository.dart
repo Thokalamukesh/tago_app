@@ -14,6 +14,8 @@ abstract class ICardRepository {
 
   Future<UserModel?> getCardByUserId(String userId);
 
+  Future<UserModel?> getCardById(String cardId);
+
   Future<void> saveCard(UserModel card);
 
   Future<void> deleteCard(String cardId);
@@ -57,6 +59,21 @@ class InMemoryCardRepository implements ICardRepository {
       return null;
     }
     return cards.first;
+  }
+
+  @override
+  Future<UserModel?> getCardById(String cardId) async {
+    final ownerId = _ownerIdFor(cardId);
+    final cards = _cardsByOwner[ownerId];
+    if (cards == null || cards.isEmpty) {
+      return null;
+    }
+    for (final card in cards) {
+      if (card.id == cardId) {
+        return card;
+      }
+    }
+    return null;
   }
 
   @override
@@ -249,6 +266,52 @@ class FirebaseCardRepository implements ICardRepository {
   }
 
   @override
+  Future<UserModel?> getCardById(String cardId) async {
+    final ownerId = _ownerIdFor(cardId);
+    final cachedOwnerCards = _cachedCards(ownerId);
+    for (final card in cachedOwnerCards) {
+      if (card.id == cardId) {
+        return card;
+      }
+    }
+
+    try {
+      final cardDoc = await _firestore
+          .collection('users')
+          .doc(ownerId)
+          .collection('cards')
+          .doc(cardId)
+          .get();
+      if (cardDoc.exists && cardDoc.data() != null) {
+        final card = UserModel.fromJson(cardDoc.data()!);
+        _cacheCard(ownerId, card);
+        return card;
+      }
+
+      if (cardId == ownerId) {
+        final userDoc = await _firestore.collection('users').doc(ownerId).get();
+        if (userDoc.exists && userDoc.data() != null) {
+          final card = UserModel.fromJson(userDoc.data()!);
+          _cacheCard(ownerId, card);
+          return card;
+        }
+      }
+    } catch (error) {
+      if (_isRecoverableSyncError(error)) {
+        for (final card in cachedOwnerCards) {
+          if (card.id == cardId) {
+            return card;
+          }
+        }
+        return null;
+      }
+      rethrow;
+    }
+
+    return null;
+  }
+
+  @override
   Future<void> saveCard(UserModel card) async {
     final uid = _currentUid;
     if (uid == null || uid.isEmpty) {
@@ -283,7 +346,8 @@ class FirebaseCardRepository implements ICardRepository {
     }
 
     final ownerId = _ownerIdFor(cardId);
-    final cards = _cachedCards(ownerId)..removeWhere((item) => item.id == cardId);
+    final cards = _cachedCards(ownerId)
+      ..removeWhere((item) => item.id == cardId);
     _cacheCards(ownerId, cards);
 
     try {
@@ -345,7 +409,8 @@ bool _isRecoverableSyncError(Object error) {
   return message.contains('unable to resolve host') ||
       message.contains('unknownhostexception') ||
       message.contains('network is unreachable') ||
-      message.contains('failed to get document because the client is offline') ||
+      message
+          .contains('failed to get document because the client is offline') ||
       message.contains('timed out') ||
       message.contains('unavailable');
 }

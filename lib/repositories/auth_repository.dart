@@ -617,13 +617,13 @@ class FirebaseAuthRepository implements IAuthRepository {
       id: firebaseUser.uid,
       authEmail: normalizedEmail,
       name: displayName,
-      company: 'Your Company',
-      role: 'Your Role',
-      phone: phone.isEmpty ? '+1 ' : phone,
+      company: '',
+      role: '',
+      phone: phone,
       phoneAlt: '',
       email: normalizedEmail,
-      website: 'https://',
-      linkedin: 'https://linkedin.com/in/',
+      website: '',
+      linkedin: '',
     );
   }
 

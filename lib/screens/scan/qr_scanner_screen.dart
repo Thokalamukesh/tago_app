@@ -23,8 +23,8 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
 
     _handled = true;
     final trimmedValue = rawValue.trim();
-    final contact =
-        await context.read<ContactProvider>().addFromQrPayload(trimmedValue);
+    final contactProvider = context.read<ContactProvider>();
+    final contact = await contactProvider.addFromQrPayload(trimmedValue);
 
     if (!mounted) {
       return;
@@ -49,7 +49,12 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
     }
 
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Invalid QR payload')),
+      SnackBar(
+        content: Text(
+          contactProvider.errorMessage ??
+              'This QR code is not supported or is invalid.',
+        ),
+      ),
     );
     _handled = false;
   }

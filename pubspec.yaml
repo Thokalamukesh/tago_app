@@ -54,6 +54,8 @@ flutter:
   assets:
     - assets/images/tago-logo-no-caption-square.png
     - assets/images/tago-logo-no-caption.png
+    - assets/images/nfc_plain_card.jpeg
+    - assets/images/nfc_wood_card.jpeg
 
 flutter_launcher_icons:
   android: true

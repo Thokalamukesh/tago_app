@@ -155,6 +155,9 @@ class ContactProvider extends ChangeNotifier {
   }
 
   Future<ContactModel?> addFromQrPayload(String payload) async {
+    _errorMessage = null;
+    _notifySafely();
+
     final embeddedUser = _qrService.parseUserFromPayload(payload);
     if (embeddedUser != null) {
       final existing =
@@ -183,39 +186,39 @@ class ContactProvider extends ChangeNotifier {
       return enriched;
     }
 
+    final cardId = _qrService.parseCardId(payload);
     final userId = _qrService.parseUserId(payload);
-    if (userId == null || userId.isEmpty) {
+    if ((cardId == null || cardId.isEmpty) &&
+        (userId == null || userId.isEmpty)) {
       _errorMessage = 'Invalid QR code';
       _notifySafely();
       return null;
     }
 
-    final existing = await _contactRepository.findBySourceUserId(userId);
+    final sourceId = cardId ?? userId!;
+    final existing = await _contactRepository.findBySourceUserId(sourceId);
     if (existing != null) {
+      _errorMessage = null;
+      _notifySafely();
       return existing;
     }
 
-    final card = await _cardRepository.getCardByUserId(userId);
-    final now = DateTime.now();
-    final contact = card == null
-        ? ContactModel(
-            id: 'contact_${now.microsecondsSinceEpoch}',
-            name: 'Unknown Contact',
-            company: 'Unknown Company',
-            role: 'Unknown Role',
-            phone: '',
-            email: '',
-            website: '',
-            linkedin: '',
-            sourceUserId: userId,
-            createdAt: now,
-            updatedAt: now,
-          )
-        : ContactModel.fromUserCard(card);
+    final card = cardId != null
+        ? await _cardRepository.getCardById(cardId)
+        : await _cardRepository.getCardByUserId(userId!);
+    if (card == null) {
+      _errorMessage = 'This QR code does not contain a valid card.';
+      _notifySafely();
+      return null;
+    }
+
+    final contact = ContactModel.fromUserCard(card);
 
     final enriched = await _enrichLeadInsights(contact);
     await _contactRepository.upsertContact(enriched);
     _upsertContactInMemory(enriched);
+    _errorMessage = null;
+    _notifySafely();
     return enriched;
   }
 

@@ -136,6 +136,50 @@
           ]
         }
       }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:703665128118:android:97598f64522e646cbb9c17",
+        "android_client_info": {
+          "package_name": "com.sirixo.tago"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "703665128118-el2habak03k1405dtb0dv06sl197td6g.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.sirixo.tago",
+            "certificate_hash": "24c91d7c8e583d07f0bbed4f8e7f6c6910a71012"
+          }
+        },
+        {
+          "client_id": "703665128118-2o3egpkh0lcem8knjb98ib6pcm6d2fdg.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBvRJNjZ24MCfNGzqV3OS80LcJFKpgnUqA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "703665128118-2o3egpkh0lcem8knjb98ib6pcm6d2fdg.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "703665128118-n8r6na1rqjpumm5bscvg4upq4dae0lpd.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.goCard"
+              }
+            }
+          ]
+        }
+      }
     }
   ],
   "configuration_version": "1"

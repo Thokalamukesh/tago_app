@@ -54,7 +54,7 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyBvRJNjZ24MCfNGzqV3OS80LcJFKpgnUqA',
-    appId: '1:703665128118:android:0f694e69c3ae7bd2bb9c17',
+    appId: '1:703665128118:android:97598f64522e646cbb9c17',
     messagingSenderId: '703665128118',
     projectId: 'tago-6b7e7',
     storageBucket: 'tago-6b7e7.firebasestorage.app',
@@ -66,6 +66,8 @@ class DefaultFirebaseOptions {
     messagingSenderId: '703665128118',
     projectId: 'tago-6b7e7',
     storageBucket: 'tago-6b7e7.firebasestorage.app',
+    androidClientId: '703665128118-7hh6b4gqddl6dattudg8qvbqocilhfhf.apps.googleusercontent.com',
+    iosClientId: '703665128118-n8r6na1rqjpumm5bscvg4upq4dae0lpd.apps.googleusercontent.com',
     iosBundleId: 'com.example.goCard',
   );
 
@@ -77,4 +79,5 @@ class DefaultFirebaseOptions {
     authDomain: 'tago-6b7e7.firebaseapp.com',
     storageBucket: 'tago-6b7e7.firebasestorage.app',
   );
+
 }

@@ -107,6 +107,15 @@ class AuthProvider extends ChangeNotifier {
     return sendPhoneOtp(phoneNumber: phoneNumber);
   }
 
+  void resetPhoneOtpFlow({String? phoneNumber}) {
+    _pendingPhoneNumber = phoneNumber?.trim();
+    _pendingEmailAddress = null;
+    _otpRequested = false;
+    _magicLinkSent = false;
+    _errorMessage = null;
+    notifyListeners();
+  }
+
   // ================= VERIFY OTP =================
   Future<bool> verifyPhoneOtp({required String otpCode}) async {
     _setLoading(true);

@@ -13,23 +13,28 @@ class QrService {
 
   String createPayload(String userId) => '$_userPrefix$userId';
 
-  String createPayloadFromUser(UserModel user) {
-    final data = <String, dynamic>{
-      'id': user.id.trim(),
-      'n': user.name.trim(),
-      'r': user.role.trim(),
-      'c': user.company.trim(),
-      'p': user.phone.trim(),
-      'pa': user.phoneAlt.trim(),
-      'e': user.email.trim(),
-      'w': user.website.trim(),
-      'l': user.linkedin.trim(),
-      'd': user.description.trim(),
-      'pp': (user.profilePhotoPath ?? '').trim(),
-      'a': user.appLinks,
-    };
+  String createCardPayload(String cardId) => '$_cardPrefix$cardId';
 
-    final encoded = base64UrlEncode(utf8.encode(jsonEncode(data)));
+  String createPayloadFromUser(UserModel user) {
+    final encoded = base64UrlEncode(
+      utf8.encode(
+        jsonEncode(<String, dynamic>{
+          'id': user.id.trim(),
+          'n': user.name.trim(),
+          'r': user.role.trim(),
+          'c': user.company.trim(),
+          'p': user.phone.trim(),
+          'pa': user.phoneAlt.trim(),
+          'e': user.email.trim(),
+          'w': user.website.trim(),
+          'l': user.linkedin.trim(),
+          'd': user.description.trim(),
+          't': user.selectedTemplate.trim(),
+          'pp': (user.profilePhotoPath ?? '').trim(),
+          'a': user.appLinks,
+        }),
+      ),
+    );
     final uri = Uri.parse(_publicWebBaseUrl).replace(
       queryParameters: <String, String>{'card': encoded},
     );
@@ -37,8 +42,8 @@ class QrService {
   }
 
   UserModel? parseUserFromPayload(String rawValue) {
-    final encoded = _extractEmbeddedCardToken(rawValue);
-    if (encoded == null || encoded.isEmpty) {
+    final encoded = _extractEmbeddedCardToken(rawValue) ?? rawValue.trim();
+    if (encoded.isEmpty) {
       return null;
     }
 
@@ -61,7 +66,9 @@ class QrService {
         return null;
       }
 
-      final id = _safeText(json['id']);
+      final id = _safeText(json['i']) == ''
+          ? _safeText(json['id'])
+          : _safeText(json['i']);
       if (id.isEmpty) {
         return null;
       }
@@ -74,11 +81,18 @@ class QrService {
         company: _safeText(json['c']),
         role: _safeText(json['r']),
         phone: _safeText(json['p']),
-        phoneAlt: _safeText(json['pa']),
+        phoneAlt: _safeText(json['p2']).isEmpty
+            ? _safeText(json['pa'])
+            : _safeText(json['p2']),
         email: email,
         website: _safeText(json['w']),
         linkedin: _safeText(json['l']),
         description: _safeText(json['d']),
+        selectedTemplate: _safeText(json['t']).isEmpty
+            ? _safeText(json['selectedTemplate']).isEmpty
+                ? 'classic'
+                : _safeText(json['selectedTemplate'])
+            : _safeText(json['t']),
         profilePhotoPath: _safeNullableText(json['pp']),
         appLinks: _safeStringMap(json['a']),
       );
@@ -103,11 +117,47 @@ class QrService {
       return id.isEmpty ? null : id;
     }
 
+    if (value.startsWith(_cardPrefix)) {
+      final cardId = value.substring(_cardPrefix.length).trim();
+      if (cardId.isEmpty) {
+        return null;
+      }
+      return _ownerIdFor(cardId);
+    }
+
+    final embeddedToken = _extractEmbeddedCardToken(value);
+    if (embeddedToken != null && embeddedToken.isNotEmpty) {
+      return parseUserId(embeddedToken);
+    }
+
     // Accept plain userId as fallback only when it looks like an id.
     final looksLikeId = RegExp(r'^[a-zA-Z0-9_\-\.]{3,120}$').hasMatch(value);
     if (looksLikeId) {
       return value;
     }
+    return null;
+  }
+
+  String? parseCardId(String rawValue) {
+    final value = rawValue.trim();
+    if (value.isEmpty) {
+      return null;
+    }
+
+    if (value.startsWith(_cardPrefix)) {
+      final id = value.substring(_cardPrefix.length).trim();
+      return id.isEmpty ? null : id;
+    }
+
+    final embeddedToken = _extractEmbeddedCardToken(value);
+    if (embeddedToken != null && embeddedToken.isNotEmpty) {
+      return parseCardId(embeddedToken);
+    }
+
+    if (parseUserFromCardToken(value) != null) {
+      return parseUserId(value);
+    }
+
     return null;
   }
 
@@ -189,5 +239,13 @@ class QrService {
       }
     });
     return result;
+  }
+
+  String _ownerIdFor(String cardId) {
+    final variantIndex = cardId.indexOf('_card_');
+    if (variantIndex == -1) {
+      return cardId;
+    }
+    return cardId.substring(0, variantIndex);
   }
 }

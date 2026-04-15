@@ -4,7 +4,7 @@
       "android": {
         "default": {
           "projectId": "tago-6b7e7",
-          "appId": "1:703665128118:android:0f694e69c3ae7bd2bb9c17",
+          "appId": "1:703665128118:android:97598f64522e646cbb9c17",
           "fileOutput": "android/app/google-services.json"
         }
       },
@@ -20,7 +20,7 @@
         "lib/firebase_options.dart": {
           "projectId": "tago-6b7e7",
           "configurations": {
-            "android": "1:703665128118:android:0f694e69c3ae7bd2bb9c17",
+            "android": "1:703665128118:android:97598f64522e646cbb9c17",
             "ios": "1:703665128118:ios:7395fe35bcc84e2bbb9c17",
             "web": "1:703665128118:web:b25379224b21a0efbb9c17",
             "windows": "1:703665128118:web:41ea9b6223bfb636bb9c17"

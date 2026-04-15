@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/nfc_order.dart';
+import '../../models/product_model.dart';
 import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/nfc_order_provider.dart';
@@ -14,29 +15,20 @@ class NfcOrderDetailsScreen extends StatefulWidget {
     super.key,
     required this.card,
     required this.source,
+    this.selectedProduct,
+    this.quantity = 1,
   });
 
   final UserModel card;
   final String source;
+  final ProductModel? selectedProduct;
+  final int quantity;
 
   @override
   State<NfcOrderDetailsScreen> createState() => _NfcOrderDetailsScreenState();
 }
 
 class _NfcOrderDetailsScreenState extends State<NfcOrderDetailsScreen> {
-  static const List<String> _stateSuggestions = <String>[
-    'Andhra Pradesh',
-    'Delhi',
-    'Gujarat',
-    'Karnataka',
-    'Kerala',
-    'Maharashtra',
-    'Tamil Nadu',
-    'Telangana',
-    'Uttar Pradesh',
-    'West Bengal',
-  ];
-
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
@@ -51,13 +43,27 @@ class _NfcOrderDetailsScreenState extends State<NfcOrderDetailsScreen> {
 
   bool _isSubmitting = false;
 
-  String get _deliveryPreview => <String>[
-        _addressLine1Controller.text.trim(),
-        _addressLine2Controller.text.trim(),
-        _cityController.text.trim(),
-        _stateController.text.trim(),
-        _postalCodeController.text.trim(),
-      ].where((part) => part.isNotEmpty).join(', ');
+  String get _productOrderSummary {
+    final product = widget.selectedProduct;
+    if (product == null) {
+      return '';
+    }
+    return 'Product: ${product.name}\n'
+        'Quantity: ${widget.quantity}\n'
+        'Total: ₹${product.price * widget.quantity}';
+  }
+
+  String get _combinedOrderNotes {
+    final userNote = _notesController.text.trim();
+    final productSummary = _productOrderSummary.trim();
+    if (productSummary.isEmpty) {
+      return userNote;
+    }
+    if (userNote.isEmpty) {
+      return productSummary;
+    }
+    return '$productSummary\n\nCustomer note: $userNote';
+  }
 
   @override
   void initState() {
@@ -69,37 +75,10 @@ class _NfcOrderDetailsScreenState extends State<NfcOrderDetailsScreen> {
         ? widget.card.email.trim()
         : authUser?.authEmail.trim() ?? '';
     _companyController.text = widget.card.company.trim();
-
-    for (final controller in <TextEditingController>[
-      _nameController,
-      _phoneController,
-      _emailController,
-      _companyController,
-      _addressLine1Controller,
-      _addressLine2Controller,
-      _cityController,
-      _stateController,
-      _postalCodeController,
-    ]) {
-      controller.addListener(_refreshPreview);
-    }
   }
 
   @override
   void dispose() {
-    for (final controller in <TextEditingController>[
-      _nameController,
-      _phoneController,
-      _emailController,
-      _companyController,
-      _addressLine1Controller,
-      _addressLine2Controller,
-      _cityController,
-      _stateController,
-      _postalCodeController,
-    ]) {
-      controller.removeListener(_refreshPreview);
-    }
     _nameController.dispose();
     _phoneController.dispose();
     _emailController.dispose();
@@ -111,12 +90,6 @@ class _NfcOrderDetailsScreenState extends State<NfcOrderDetailsScreen> {
     _postalCodeController.dispose();
     _notesController.dispose();
     super.dispose();
-  }
-
-  void _refreshPreview() {
-    if (mounted) {
-      setState(() {});
-    }
   }
 
   Future<void> _submitOrder() async {
@@ -137,7 +110,7 @@ class _NfcOrderDetailsScreenState extends State<NfcOrderDetailsScreen> {
         city: _cityController.text.trim(),
         state: _stateController.text.trim(),
         postalCode: _postalCodeController.text.trim(),
-        notes: _notesController.text.trim(),
+        notes: _combinedOrderNotes,
       );
 
       final order = await context
@@ -187,7 +160,7 @@ class _NfcOrderDetailsScreenState extends State<NfcOrderDetailsScreen> {
     return Scaffold(
       backgroundColor: AppTheme.background(context),
       appBar: AppBar(
-        title: const Text('NFC Card'),
+        title: const Text('Order NFC Card'),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -198,16 +171,19 @@ class _NfcOrderDetailsScreenState extends State<NfcOrderDetailsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _OrderHeader(card: widget.card),
+                  _OrderHeader(
+                    card: widget.card,
+                    selectedProduct: widget.selectedProduct,
+                    quantity: widget.quantity,
+                  ),
                   const SizedBox(height: 14),
                   _FormSection(
-                    title: 'Contact details',
-                    subtitle: 'For updates and delivery.',
+                    title: 'Contact',
                     child: Column(
                       children: [
                         AppTextField(
-                          label: 'Full name',
-                          hint: 'Enter your full name',
+                          label: 'Name',
+                          hint: 'Your full name',
                           controller: _nameController,
                           prefixIcon: Icons.person_rounded,
                           autofillHints: const [AutofillHints.name],
@@ -222,8 +198,8 @@ class _NfcOrderDetailsScreenState extends State<NfcOrderDetailsScreen> {
                         ),
                         const SizedBox(height: 14),
                         AppTextField(
-                          label: 'Phone number',
-                          hint: 'Enter your mobile number',
+                          label: 'Mobile number',
+                          hint: '10-digit mobile number',
                           controller: _phoneController,
                           keyboardType: TextInputType.phone,
                           prefixIcon: Icons.call_rounded,
@@ -241,7 +217,7 @@ class _NfcOrderDetailsScreenState extends State<NfcOrderDetailsScreen> {
                         const SizedBox(height: 14),
                         AppTextField(
                           label: 'Email',
-                          hint: 'Enter your email address',
+                          hint: 'name@example.com',
                           controller: _emailController,
                           keyboardType: TextInputType.emailAddress,
                           prefixIcon: Icons.email_rounded,
@@ -258,7 +234,7 @@ class _NfcOrderDetailsScreenState extends State<NfcOrderDetailsScreen> {
                         const SizedBox(height: 14),
                         AppTextField(
                           label: 'Company',
-                          hint: 'Enter company or brand name',
+                          hint: 'Company or brand name',
                           controller: _companyController,
                           prefixIcon: Icons.apartment_rounded,
                           textCapitalization: TextCapitalization.words,
@@ -269,12 +245,11 @@ class _NfcOrderDetailsScreenState extends State<NfcOrderDetailsScreen> {
                   ),
                   const SizedBox(height: 14),
                   _FormSection(
-                    title: 'Shipping address',
-                    subtitle: 'Where we should send the card.',
+                    title: 'Delivery address',
                     child: Column(
                       children: [
                         AppTextField(
-                          label: 'Address line 1',
+                          label: 'Address',
                           hint: 'House number, street, area',
                           controller: _addressLine1Controller,
                           prefixIcon: Icons.home_rounded,
@@ -292,8 +267,8 @@ class _NfcOrderDetailsScreenState extends State<NfcOrderDetailsScreen> {
                         ),
                         const SizedBox(height: 14),
                         AppTextField(
-                          label: 'Address line 2',
-                          hint: 'Apartment, suite, landmark',
+                          label: 'Apartment / Landmark',
+                          hint: 'Optional',
                           controller: _addressLine2Controller,
                           prefixIcon: Icons.location_city_rounded,
                           textCapitalization: TextCapitalization.words,
@@ -343,28 +318,10 @@ class _NfcOrderDetailsScreenState extends State<NfcOrderDetailsScreen> {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 10),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: _stateSuggestions
-                                .map(
-                                  (state) => ActionChip(
-                                    label: Text(state),
-                                    onPressed: () {
-                                      _stateController.text = state;
-                                    },
-                                  ),
-                                )
-                                .toList(growable: false),
-                          ),
-                        ),
                         const SizedBox(height: 14),
                         AppTextField(
                           label: 'PIN code',
-                          hint: 'Enter postal code',
+                          hint: '6-digit PIN code',
                           controller: _postalCodeController,
                           keyboardType: TextInputType.number,
                           prefixIcon: Icons.pin_drop_rounded,
@@ -383,22 +340,16 @@ class _NfcOrderDetailsScreenState extends State<NfcOrderDetailsScreen> {
                             return null;
                           },
                         ),
-                        const SizedBox(height: 14),
-                        _AddressPreviewCard(
-                          name: _nameController.text.trim(),
-                          phone: _phoneController.text.trim(),
-                          deliveryAddress: _deliveryPreview,
-                        ),
                       ],
                     ),
                   ),
                   const SizedBox(height: 14),
                   _FormSection(
-                    title: 'Note',
+                    title: 'Special request',
                     subtitle: 'Optional',
                     child: AppTextField(
                       label: 'Notes',
-                      hint: 'Any special request',
+                      hint: 'Add delivery or printing notes',
                       controller: _notesController,
                       maxLines: 4,
                       prefixIcon: Icons.sticky_note_2_rounded,
@@ -418,7 +369,7 @@ class _NfcOrderDetailsScreenState extends State<NfcOrderDetailsScreen> {
                             )
                           : const Icon(Icons.shopping_bag_rounded),
                       label: Text(
-                        _isSubmitting ? 'Submitting...' : 'Place Order',
+                        _isSubmitting ? 'Submitting...' : 'Place order',
                       ),
                     ),
                   ),
@@ -432,79 +383,25 @@ class _NfcOrderDetailsScreenState extends State<NfcOrderDetailsScreen> {
   }
 }
 
-class _AddressPreviewCard extends StatelessWidget {
-  const _AddressPreviewCard({
-    required this.name,
-    required this.phone,
-    required this.deliveryAddress,
+class _OrderHeader extends StatelessWidget {
+  const _OrderHeader({
+    required this.card,
+    this.selectedProduct,
+    this.quantity = 1,
   });
 
-  final String name;
-  final String phone;
-  final String deliveryAddress;
-
-  @override
-  Widget build(BuildContext context) {
-    final hasAddress = deliveryAddress.trim().isNotEmpty;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppTheme.elevatedSurface(context),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppTheme.outline(context)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Preview',
-            style: TextStyle(
-              color: AppTheme.textStrong(context),
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            name.isEmpty ? 'Your name will appear here' : name,
-            style: TextStyle(
-              color: AppTheme.textStrong(context),
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          if (phone.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(
-              phone,
-              style: TextStyle(color: AppTheme.textSoft(context)),
-            ),
-          ],
-          const SizedBox(height: 8),
-          Text(
-            hasAddress
-                ? deliveryAddress
-                : 'Your shipping address will appear here.',
-            style: TextStyle(
-              color: hasAddress
-                  ? AppTheme.textStrong(context)
-                  : AppTheme.textSoft(context),
-              height: 1.4,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _OrderHeader extends StatelessWidget {
-  const _OrderHeader({required this.card});
-
   final UserModel card;
+  final ProductModel? selectedProduct;
+  final int quantity;
 
   @override
   Widget build(BuildContext context) {
     final isDark = AppTheme.isDark(context);
+    final product = selectedProduct;
+    final summary = product == null
+        ? '${card.name.trim().isEmpty ? 'Your profile' : card.name.trim()}${card.company.trim().isEmpty ? '' : ' • ${card.company.trim()}'}'
+        : 'Qty $quantity • Total ₹${product.price * quantity}';
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(18),
@@ -537,7 +434,7 @@ class _OrderHeader extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           Text(
-            'Order your NFC card',
+            selectedProduct?.name ?? 'Order your NFC card',
             style: TextStyle(
               color: AppTheme.textStrong(context),
               fontSize: 20,
@@ -546,7 +443,7 @@ class _OrderHeader extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            '${card.name.trim().isEmpty ? 'Your profile' : card.name.trim()}${card.company.trim().isEmpty ? '' : ' • ${card.company.trim()}'}',
+            summary,
             style: TextStyle(
               color: AppTheme.textSoft(context),
               fontWeight: FontWeight.w600,

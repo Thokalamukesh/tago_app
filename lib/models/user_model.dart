@@ -11,6 +11,7 @@ class UserModel {
     required this.website,
     required this.linkedin,
     this.description = '',
+    this.selectedTemplate = 'classic',
     this.profilePhotoPath,
     this.appLinks = const <String, String>{},
     this.leadCaptureEnabled = false,
@@ -32,6 +33,7 @@ class UserModel {
   final String website;
   final String linkedin;
   final String description;
+  final String selectedTemplate;
   final String? profilePhotoPath;
   final Map<String, String> appLinks;
   final bool leadCaptureEnabled;
@@ -49,6 +51,7 @@ class UserModel {
     String? website,
     String? linkedin,
     String? description,
+    String? selectedTemplate,
     String? profilePhotoPath,
     Map<String, String>? appLinks,
     bool? leadCaptureEnabled,
@@ -66,6 +69,7 @@ class UserModel {
       website: website ?? this.website,
       linkedin: linkedin ?? this.linkedin,
       description: description ?? this.description,
+      selectedTemplate: selectedTemplate ?? this.selectedTemplate,
       profilePhotoPath: profilePhotoPath ?? this.profilePhotoPath,
       appLinks: appLinks ?? this.appLinks,
       leadCaptureEnabled: leadCaptureEnabled ?? this.leadCaptureEnabled,
@@ -86,6 +90,7 @@ class UserModel {
       'website': website,
       'linkedin': linkedin,
       'description': description,
+      'selectedTemplate': selectedTemplate,
       'profilePhotoPath': profilePhotoPath,
       'appLinks': appLinks,
       'leadCaptureEnabled': leadCaptureEnabled,
@@ -118,6 +123,7 @@ class UserModel {
       website: json['website'] as String,
       linkedin: json['linkedin'] as String,
       description: (json['description'] as String?) ?? '',
+      selectedTemplate: (json['selectedTemplate'] as String?) ?? 'classic',
       profilePhotoPath: json['profilePhotoPath'] as String?,
       appLinks: parsedAppLinks,
       leadCaptureEnabled: (json['leadCaptureEnabled'] as bool?) ?? false,

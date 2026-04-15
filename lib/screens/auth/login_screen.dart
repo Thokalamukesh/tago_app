@@ -8,11 +8,6 @@ import '../../providers/auth_provider.dart';
 import '../../utils/app_theme.dart';
 import '../../widgets/ai_spark_loading.dart';
 
-enum _AuthMethod {
-  phone,
-  email,
-}
-
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -23,12 +18,9 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _phoneController = TextEditingController(text: '+91 ');
   final _otpController = TextEditingController();
-  final _emailController = TextEditingController();
-  final _emailLinkController = TextEditingController();
   final _phoneFocusNode = FocusNode();
   final _otpFocusNode = FocusNode();
 
-  _AuthMethod _selectedMethod = _AuthMethod.phone;
   Timer? _resendTimer;
   int _resendSeconds = 0;
   bool _appleAvailable = false;
@@ -44,8 +36,6 @@ class _LoginScreenState extends State<LoginScreen> {
     _resendTimer?.cancel();
     _phoneController.dispose();
     _otpController.dispose();
-    _emailController.dispose();
-    _emailLinkController.dispose();
     _phoneFocusNode.dispose();
     _otpFocusNode.dispose();
     super.dispose();
@@ -154,44 +144,29 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  Future<void> _sendMagicLink() async {
-    final email = _emailController.text.trim();
-    if (!RegExp(r'^[\w\-.]+@([\w-]+\.)+[\w-]{2,}$').hasMatch(email)) {
-      _showSnack('Enter a valid email address.');
-      return;
-    }
-
-    final auth = context.read<AuthProvider>();
-    final success = await auth.sendMagicLink(email: email);
-    if (!mounted) {
-      return;
-    }
-
-    if (success) {
-      _showSnack('Magic link sent. Check your inbox.');
-    } else {
-      _showSnack(auth.errorMessage ?? 'Unable to send email link.');
-    }
+  void _changeMobileNumber() {
+    _resendTimer?.cancel();
+    setState(() => _resendSeconds = 0);
+    _otpController.clear();
+    context.read<AuthProvider>().resetPhoneOtpFlow(
+          phoneNumber: _normalizedPhone(),
+        );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _phoneFocusNode.requestFocus();
+      }
+    });
   }
 
-  Future<void> _completeMagicLink() async {
-    final link = _emailLinkController.text.trim();
-    if (link.isEmpty) {
-      _showSnack('Paste the email sign-in link.');
-      return;
-    }
-
+  Future<void> _signInWithGoogle() async {
     final auth = context.read<AuthProvider>();
-    final success = await auth.completeMagicLinkSignIn(
-      emailLink: link,
-      email: _emailController.text.trim(),
-    );
+    final success = await auth.loginWithGoogle();
     if (!mounted) {
       return;
     }
 
     if (!success) {
-      _showSnack(auth.errorMessage ?? 'Unable to complete email sign-in.');
+      _showSnack(auth.errorMessage ?? 'Google sign-in failed.');
     }
   }
 
@@ -239,7 +214,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(height: 28),
                   const Text(
-                    'Welcome',
+                    '',
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 32,
@@ -250,8 +225,8 @@ class _LoginScreenState extends State<LoginScreen> {
                   const SizedBox(height: 8),
                   Text(
                     _appleAvailable
-                        ? 'Use your mobile number, email link, or Apple ID to continue.'
-                        : 'Use your mobile number or email link to continue.',
+                        ? ''
+                        : 'Use your mobile number or Google account to continue.',
                     style: TextStyle(
                       color: Colors.white.withOpacity(0.66),
                       fontSize: 15,
@@ -259,92 +234,64 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                   const SizedBox(height: 28),
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.06),
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(
-                        color: Colors.white.withOpacity(0.08),
+                  _PhoneAuthCard(
+                    phoneController: _phoneController,
+                    otpController: _otpController,
+                    phoneFocusNode: _phoneFocusNode,
+                    otpFocusNode: _otpFocusNode,
+                    isLoading: auth.isLoading,
+                    otpRequested: auth.otpRequested,
+                    resendSeconds: _resendSeconds,
+                    onSendOtp: _sendOtp,
+                    onVerifyOtp: _verifyOtp,
+                    onResendOtp: _resendOtp,
+                    onChangeNumber: _changeMobileNumber,
+                  ),
+                  const SizedBox(height: 22),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Divider(
+                          color: Colors.white.withOpacity(0.1),
+                        ),
                       ),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: _MethodButton(
-                            label: 'Mobile',
-                            selected: _selectedMethod == _AuthMethod.phone,
-                            onTap: () => setState(
-                                () => _selectedMethod = _AuthMethod.phone),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        child: Text(
+                          'or continue with',
+                          style: TextStyle(
+                            color: Colors.white.withOpacity(0.42),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _MethodButton(
-                            label: 'Email',
-                            selected: _selectedMethod == _AuthMethod.email,
-                            onTap: () => setState(
-                                () => _selectedMethod = _AuthMethod.email),
-                          ),
+                      ),
+                      Expanded(
+                        child: Divider(
+                          color: Colors.white.withOpacity(0.1),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 18),
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 220),
-                    child: _selectedMethod == _AuthMethod.phone
-                        ? _PhoneAuthCard(
-                            key: const ValueKey<String>('phone'),
-                            phoneController: _phoneController,
-                            otpController: _otpController,
-                            phoneFocusNode: _phoneFocusNode,
-                            otpFocusNode: _otpFocusNode,
-                            isLoading: auth.isLoading,
-                            otpRequested: auth.otpRequested,
-                            resendSeconds: _resendSeconds,
-                            onSendOtp: _sendOtp,
-                            onVerifyOtp: _verifyOtp,
-                            onResendOtp: _resendOtp,
-                          )
-                        : _EmailAuthCard(
-                            key: const ValueKey<String>('email'),
-                            emailController: _emailController,
-                            linkController: _emailLinkController,
-                            isLoading: auth.isLoading,
-                            linkSent: auth.magicLinkSent,
-                            onSendLink: _sendMagicLink,
-                            onCompleteLink: _completeMagicLink,
-                          ),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: auth.isLoading ? null : _signInWithGoogle,
+                      icon: const _GoogleMark(),
+                      label: const Text('Continue with Google'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: BorderSide(
+                          color: Colors.white.withOpacity(0.18),
+                        ),
+                        backgroundColor: Colors.white.withOpacity(0.05),
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                      ),
+                    ),
                   ),
                   if (_appleAvailable) ...[
-                    const SizedBox(height: 22),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Divider(
-                            color: Colors.white.withOpacity(0.1),
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          child: Text(
-                            'or continue with',
-                            style: TextStyle(
-                              color: Colors.white.withOpacity(0.42),
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          child: Divider(
-                            color: Colors.white.withOpacity(0.1),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 12),
                     SizedBox(
                       width: double.infinity,
                       child: OutlinedButton.icon(
@@ -390,35 +337,8 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 }
 
-class _MethodButton extends StatelessWidget {
-  const _MethodButton({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return FilledButton(
-      onPressed: onTap,
-      style: FilledButton.styleFrom(
-        backgroundColor:
-            selected ? AppTheme.primary : Colors.white.withOpacity(0.04),
-        foregroundColor: Colors.white,
-        elevation: 0,
-      ),
-      child: Text(label),
-    );
-  }
-}
-
 class _PhoneAuthCard extends StatelessWidget {
   const _PhoneAuthCard({
-    super.key,
     required this.phoneController,
     required this.otpController,
     required this.phoneFocusNode,
@@ -429,6 +349,7 @@ class _PhoneAuthCard extends StatelessWidget {
     required this.onSendOtp,
     required this.onVerifyOtp,
     required this.onResendOtp,
+    required this.onChangeNumber,
   });
 
   final TextEditingController phoneController;
@@ -441,6 +362,7 @@ class _PhoneAuthCard extends StatelessWidget {
   final VoidCallback onSendOtp;
   final VoidCallback onVerifyOtp;
   final VoidCallback onResendOtp;
+  final VoidCallback onChangeNumber;
 
   @override
   Widget build(BuildContext context) {
@@ -467,6 +389,14 @@ class _PhoneAuthCard extends StatelessWidget {
               icon: Icons.lock_outline_rounded,
               keyboardType: TextInputType.number,
               autofocus: true,
+            ),
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: isLoading ? null : onChangeNumber,
+                child: const Text('Change mobile number'),
+              ),
             ),
           ],
           const SizedBox(height: 18),
@@ -495,97 +425,6 @@ class _PhoneAuthCard extends StatelessWidget {
                       ? 'Resend OTP in ${resendSeconds}s'
                       : 'Resend OTP',
                 ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _EmailAuthCard extends StatelessWidget {
-  const _EmailAuthCard({
-    super.key,
-    required this.emailController,
-    required this.linkController,
-    required this.isLoading,
-    required this.linkSent,
-    required this.onSendLink,
-    required this.onCompleteLink,
-  });
-
-  final TextEditingController emailController;
-  final TextEditingController linkController;
-  final bool isLoading;
-  final bool linkSent;
-  final VoidCallback onSendLink;
-  final VoidCallback onCompleteLink;
-
-  @override
-  Widget build(BuildContext context) {
-    return _AuthCard(
-      title: 'Sign in with email link',
-      subtitle: '',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _AuthField(
-            controller: emailController,
-            hint: 'you@example.com',
-            icon: Icons.mail_outline_rounded,
-            keyboardType: TextInputType.emailAddress,
-          ),
-          const SizedBox(height: 18),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              onPressed: isLoading ? null : onSendLink,
-              child: isLoading
-                  ? const AiSparkLoading(
-                      compact: true,
-                      color: Colors.white,
-                      size: 18,
-                    )
-                  : const Text('Send Sign-In Link'),
-            ),
-          ),
-          if (linkSent) ...[
-            const SizedBox(height: 14),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: AppTheme.secondary.withOpacity(0.12),
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: AppTheme.secondary.withOpacity(0.22),
-                ),
-              ),
-              child: Text(
-                'Open the email link on this device, or paste the full link below to finish sign-in.',
-                style: TextStyle(
-                  color: Colors.white.withOpacity(0.82),
-                  fontSize: 13,
-                  height: 1.45,
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
-            _AuthField(
-              controller: linkController,
-              hint: 'Paste email sign-in link',
-              icon: Icons.link_rounded,
-              keyboardType: TextInputType.url,
-              minLines: 2,
-              maxLines: 3,
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton(
-                onPressed: isLoading ? null : onCompleteLink,
-                child: const Text('Continue with Email Link'),
               ),
             ),
           ],
@@ -644,6 +483,31 @@ class _AuthCard extends StatelessWidget {
   }
 }
 
+class _GoogleMark extends StatelessWidget {
+  const _GoogleMark();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 22,
+      height: 22,
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        shape: BoxShape.circle,
+      ),
+      alignment: Alignment.center,
+      child: const Text(
+        'G',
+        style: TextStyle(
+          color: Color(0xFF4285F4),
+          fontSize: 14,
+          fontWeight: FontWeight.w900,
+        ),
+      ),
+    );
+  }
+}
+
 class _AuthField extends StatelessWidget {
   const _AuthField({
     required this.controller,
@@ -651,8 +515,6 @@ class _AuthField extends StatelessWidget {
     required this.icon,
     this.focusNode,
     this.keyboardType,
-    this.minLines = 1,
-    this.maxLines = 1,
     this.readOnly = false,
     this.autofocus = false,
   });
@@ -662,8 +524,6 @@ class _AuthField extends StatelessWidget {
   final IconData icon;
   final FocusNode? focusNode;
   final TextInputType? keyboardType;
-  final int minLines;
-  final int maxLines;
   final bool readOnly;
   final bool autofocus;
 
@@ -674,8 +534,6 @@ class _AuthField extends StatelessWidget {
       focusNode: focusNode,
       autofocus: autofocus,
       keyboardType: keyboardType,
-      minLines: minLines,
-      maxLines: maxLines,
       readOnly: readOnly,
       style: const TextStyle(color: Colors.white, fontSize: 16),
       decoration: InputDecoration(

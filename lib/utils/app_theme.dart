@@ -1,18 +1,22 @@
 import 'package:flutter/material.dart';
 
 class AppTheme {
-  static const Color primary = Color(0xFF4F46E5);
-  static const Color secondary = Color(0xFF6366F1);
-  static const Color accent = Color(0xFF818CF8);
+  static const Color primary = Color(0xFF3144A7);
+  static const Color secondary = Color(0xFF2B377A);
+  static const Color accent = Color(0xFF4E60D8);
 
-  static const Color bgDark = Color(0xFF0E1024);
-  static const Color bgSurface = Color(0xFF161A38);
-  static const Color bgCard = Color(0xFF1E2349);
+  static const Color bgDark = Color(0xFF0F1530);
+  static const Color bgSurface = Color(0xFF161C40);
+  static const Color bgCard = Color(0xFF1F2756);
   static const List<Color> darkGradient = <Color>[bgDark, bgSurface];
 
   static const Color textPrimary = Color(0xFFF8FAFC);
-  static const Color textSecondary = Color(0xFFB8BFF1);
-  static const Color textMuted = Color(0xFF8A93C5);
+  static const Color textSecondary = Color(0xFFC4CCF5);
+  static const Color textMuted = Color(0xFF95A1D3);
+  static const Color lightBackground = Color(0xFFF3F5FC);
+  static const Color lightPanel = Color(0xFFFCFDFF);
+  static const Color lightOutline = Color(0xFFD6DDF5);
+  static const Color lightTextSoft = Color(0xFF59658F);
 
   static ThemeData get darkTheme {
     final colorScheme = ColorScheme.fromSeed(
@@ -99,7 +103,7 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
-      scaffoldBackgroundColor: const Color(0xFFF7F7FF),
+      scaffoldBackgroundColor: lightBackground,
       appBarTheme: const AppBarTheme(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -111,11 +115,11 @@ class AppTheme {
         ),
       ),
       cardTheme: CardTheme(
-        color: Colors.white,
+        color: lightPanel,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(24),
-          side: BorderSide(color: Colors.black.withOpacity(0.05)),
+          side: const BorderSide(color: lightOutline),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -138,14 +142,14 @@ class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: Colors.white,
+        fillColor: lightPanel,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
           borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
-          borderSide: BorderSide(color: Colors.black.withOpacity(0.08)),
+          borderSide: const BorderSide(color: lightOutline),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
@@ -159,27 +163,26 @@ class AppTheme {
       Theme.of(context).brightness == Brightness.dark;
 
   static Color background(BuildContext context) =>
-      isDark(context) ? bgDark : const Color(0xFFF7F7FF);
+      isDark(context) ? bgDark : lightBackground;
 
   static Color elevatedSurface(BuildContext context) =>
-      isDark(context) ? bgSurface : Colors.white;
+      isDark(context) ? bgSurface : lightPanel;
 
   static Color panel(BuildContext context) =>
-      isDark(context) ? bgCard : Colors.white;
+      isDark(context) ? bgCard : lightPanel;
 
-  static Color outline(BuildContext context) => isDark(context)
-      ? Colors.white.withOpacity(0.08)
-      : primary.withOpacity(0.1);
+  static Color outline(BuildContext context) =>
+      isDark(context) ? Colors.white.withOpacity(0.08) : lightOutline;
 
   static Color textStrong(BuildContext context) =>
       isDark(context) ? textPrimary : const Color(0xFF0F172A);
 
   static Color textSoft(BuildContext context) =>
-      isDark(context) ? textSecondary : const Color(0xFF59638F);
+      isDark(context) ? textSecondary : lightTextSoft;
 
   static Color glowPrimary(BuildContext context) =>
-      primary.withOpacity(isDark(context) ? 0.14 : 0.08);
+      primary.withOpacity(isDark(context) ? 0.18 : 0.10);
 
   static Color glowSecondary(BuildContext context) =>
-      secondary.withOpacity(isDark(context) ? 0.12 : 0.08);
+      accent.withOpacity(isDark(context) ? 0.16 : 0.10);
 }

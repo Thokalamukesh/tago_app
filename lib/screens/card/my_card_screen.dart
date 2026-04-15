@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../models/user_model.dart';
@@ -12,6 +11,7 @@ import '../../utils/card_share_text.dart';
 import '../../utils/local_file_image.dart';
 import '../../utils/phone_utils.dart';
 import '../../widgets/ai_spark_loading.dart';
+import '../../widgets/reference_qr_widget.dart';
 import 'link_nfc_card_screen.dart';
 
 class MyCardScreen extends StatelessWidget {
@@ -126,62 +126,10 @@ class _QrPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppTheme.panel(context),
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: AppTheme.outline(context)),
-      ),
-      child: Column(
-        children: [
-          Text(
-            'Scan to open card',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-              color: AppTheme.textStrong(context),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Best for quick sharing during meetings and introductions.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: AppTheme.textSoft(context),
-              height: 1.4,
-            ),
-          ),
-          const SizedBox(height: 18),
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(30),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.08),
-                  blurRadius: 24,
-                  offset: const Offset(0, 12),
-                ),
-              ],
-            ),
-            child: QrImageView(
-              data: payload,
-              size: 220,
-              padding: EdgeInsets.zero,
-              eyeStyle: const QrEyeStyle(
-                eyeShape: QrEyeShape.circle,
-                color: Colors.black,
-              ),
-              dataModuleStyle: const QrDataModuleStyle(
-                dataModuleShape: QrDataModuleShape.square,
-                color: Colors.black,
-              ),
-            ),
-          ),
-        ],
+    return Center(
+      child: ReferenceQrWidget(
+        data: payload,
+        size: 264,
       ),
     );
   }
@@ -209,7 +157,7 @@ class _DigitalCardPreview extends StatelessWidget {
     ];
 
     return AspectRatio(
-      aspectRatio: 1.56,
+      aspectRatio: 1.62,
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.all(18),
@@ -350,19 +298,18 @@ class _DigitalCardPreview extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   if (rightItems.isNotEmpty)
-                    Flexible(
+                    Expanded(
                       child: Align(
-                        alignment: Alignment.centerRight,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.end,
+                        alignment: Alignment.topRight,
+                        child: Wrap(
+                          alignment: WrapAlignment.end,
+                          runAlignment: WrapAlignment.end,
+                          spacing: 8,
+                          runSpacing: 8,
                           children: rightItems
                               .map(
-                                (item) => Padding(
-                                  padding: const EdgeInsets.only(bottom: 8),
-                                  child:
-                                      _CardInfoPill(label: item, compact: true),
-                                ),
+                                (item) =>
+                                    _CardInfoPill(label: item, compact: true),
                               )
                               .toList(),
                         ),

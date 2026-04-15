@@ -1,8 +1,5 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../models/user_model.dart';
@@ -15,6 +12,7 @@ import '../../utils/local_file_image.dart';
 import '../../utils/phone_utils.dart';
 import '../../widgets/contact_tile.dart';
 import '../../widgets/nfc_upsell_dialog.dart';
+import '../../widgets/reference_qr_widget.dart';
 import '../contacts/contact_detail_screen.dart';
 import '../profile/edit_profile_screen.dart';
 
@@ -52,11 +50,11 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) {
         return;
       }
-      await Future<void>.delayed(const Duration(milliseconds: 250));
+      await Future<void>.delayed(const Duration(seconds: 2));
       if (!mounted) {
         return;
       }
-      await showNfcPopupIfNeeded(context, forceShow: true);
+      await showNfcPopupIfNeeded(context);
     });
   }
 
@@ -481,147 +479,10 @@ class _HomeQrPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final previewPayload = payload ?? 'locked_qr_preview';
 
-    return Container(
-      padding: const EdgeInsets.all(1.4),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: <Color>[
-            Color(0xFFDBE4FF),
-            Color(0xFFFFFFFF),
-            Color(0xFFC7D2FE),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(30),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.08),
-            blurRadius: 28,
-            offset: const Offset(0, 14),
-          ),
-        ],
-      ),
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: AppTheme.panel(context),
-          borderRadius: BorderRadius.circular(29),
-        ),
-        child: SizedBox(
-          width: 178,
-          height: 178,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Positioned.fill(
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(24),
-                  ),
-                ),
-              ),
-              const Positioned(
-                top: 12,
-                left: 12,
-                child: _QrCornerAccent(alignment: Alignment.topLeft),
-              ),
-              const Positioned(
-                top: 12,
-                right: 12,
-                child: _QrCornerAccent(alignment: Alignment.topRight),
-              ),
-              const Positioned(
-                bottom: 12,
-                left: 12,
-                child: _QrCornerAccent(alignment: Alignment.bottomLeft),
-              ),
-              const Positioned(
-                bottom: 12,
-                right: 12,
-                child: _QrCornerAccent(alignment: Alignment.bottomRight),
-              ),
-              QrImageView(
-                data: previewPayload,
-                size: 162,
-                padding: EdgeInsets.zero,
-                backgroundColor: Colors.white,
-                errorCorrectionLevel: QrErrorCorrectLevel.H,
-                eyeStyle: const QrEyeStyle(
-                  eyeShape: QrEyeShape.circle,
-                  color: Colors.black,
-                ),
-                dataModuleStyle: const QrDataModuleStyle(
-                  dataModuleShape: QrDataModuleShape.square,
-                  color: Colors.black,
-                ),
-              ),
-              if (isLocked)
-                Positioned.fill(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(24),
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                      child: Container(
-                        color: Colors.white.withOpacity(0.1),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 12,
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const SizedBox(height: 10),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _QrCornerAccent extends StatelessWidget {
-  const _QrCornerAccent({required this.alignment});
-
-  final Alignment alignment;
-
-  @override
-  Widget build(BuildContext context) {
-    final isLeft = alignment.x < 0;
-    final isTop = alignment.y < 0;
-
-    return Container(
-      width: 22,
-      height: 22,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.only(
-          topLeft: Radius.circular(isLeft && isTop ? 12 : 4),
-          topRight: Radius.circular(!isLeft && isTop ? 12 : 4),
-          bottomLeft: Radius.circular(isLeft && !isTop ? 12 : 4),
-          bottomRight: Radius.circular(!isLeft && !isTop ? 12 : 4),
-        ),
-        border: Border(
-          top: isTop
-              ? const BorderSide(color: Color(0xFFC7D2FE), width: 2)
-              : BorderSide.none,
-          bottom: isTop
-              ? BorderSide.none
-              : const BorderSide(color: Color(0xFFC7D2FE), width: 2),
-          left: isLeft
-              ? const BorderSide(color: Color(0xFFC7D2FE), width: 2)
-              : BorderSide.none,
-          right: isLeft
-              ? BorderSide.none
-              : const BorderSide(color: Color(0xFFC7D2FE), width: 2),
-        ),
-      ),
+    return ReferenceQrWidget(
+      data: previewPayload,
+      size: 212,
+      locked: isLocked,
     );
   }
 }
@@ -643,149 +504,169 @@ class _BusinessCardPreview extends StatelessWidget {
     );
     final hasPhone = phoneLines.isNotEmpty;
     final hasEmail = user.email.trim().isNotEmpty;
+    final displayName =
+        user.name.trim().isEmpty ? 'Your Name' : user.name.trim();
+    final displayRole =
+        user.role.trim().isEmpty ? 'Digital profile' : user.role.trim();
+    final displayCompany =
+        user.company.trim().isEmpty ? 'Your Brand' : user.company.trim();
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-      constraints: const BoxConstraints(minHeight: 142),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: <Color>[
-            Color(0xFF1E1B4B),
-            Color(0xFF4338CA),
-            Color(0xFF6366F1),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(30),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.18),
-            blurRadius: 24,
-            offset: const Offset(0, 16),
+      child: AspectRatio(
+        aspectRatio: 1.62,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: <Color>[
+                Color(0xFF10162F),
+                Color(0xFF1F2756),
+                Color(0xFF4E60D8),
+              ],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(30),
+            border: Border.all(color: Colors.white.withOpacity(0.12)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.18),
+                blurRadius: 20,
+                offset: const Offset(0, 12),
+              ),
+            ],
           ),
-        ],
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          CircleAvatar(
-            radius: 28,
-            backgroundColor: Colors.white.withOpacity(0.18),
-            backgroundImage: avatarImage,
-            child: avatarImage == null
-                ? Text(
-                    user.name.isEmpty ? '?' : user.name[0].toUpperCase(),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  )
-                : null,
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  user.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 20,
-                    height: 1.05,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  user.role.trim().isEmpty
-                      ? 'Digital profile'
-                      : user.role.trim(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 14,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                if (user.email.trim().isNotEmpty)
-                  Text(
-                    user.email.trim(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white70,
-                      fontSize: 12,
-                    ),
-                  ),
-                for (var index = 0; index < phoneLines.length; index++) ...[
-                  if (index == 0) const SizedBox(height: 6),
-                  Text(
-                    phoneLines[index],
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white70,
-                      fontSize: 12,
-                    ),
-                  ),
-                  if (index != phoneLines.length - 1) const SizedBox(height: 5),
-                ],
-                const Spacer(),
-                Row(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              CircleAvatar(
+                radius: 28,
+                backgroundColor: Colors.white.withOpacity(0.18),
+                backgroundImage: avatarImage,
+                child: avatarImage == null
+                    ? Text(
+                        displayName[0].toUpperCase(),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      )
+                    : null,
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: user.company.trim().isEmpty
-                          ? const SizedBox.shrink()
-                          : Text(
-                              user.company.trim(),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white70,
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                    ),
-                    if (user.company.trim().isNotEmpty)
-                      const SizedBox(width: 8),
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
                       children: [
-                        if (hasPhone)
-                          const _CardIconBadge(
-                            icon: Icons.phone_rounded,
-                            small: true,
+                        const Spacer(),
+                        SizedBox(
+                          width: 58,
+                          height: 18,
+                          child: Image.asset(
+                            'assets/images/tago-logo-no-caption.png',
+                            fit: BoxFit.contain,
+                            alignment: Alignment.centerRight,
                           ),
-                        if (hasEmail) ...[
-                          const SizedBox(width: 6),
-                          const _CardIconBadge(
-                            icon: Icons.email_rounded,
-                            small: true,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      displayName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 20,
+                        height: 1.05,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      displayRole,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 14,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    if (hasEmail)
+                      Text(
+                        user.email.trim(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 12,
+                        ),
+                      ),
+                    if (hasPhone) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        phoneLines.first,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                    const Spacer(),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            displayCompany,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                        ],
-                        if (hasFacebook) ...[
-                          const SizedBox(width: 6),
-                          const _CardIconBadge(
-                            icon: Icons.facebook,
-                            small: true,
-                          ),
-                        ],
+                        ),
+                        const SizedBox(width: 8),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            if (hasPhone)
+                              const _CardIconBadge(
+                                icon: Icons.phone_rounded,
+                                small: true,
+                              ),
+                            if (hasEmail) ...[
+                              const SizedBox(width: 6),
+                              const _CardIconBadge(
+                                icon: Icons.email_rounded,
+                                small: true,
+                              ),
+                            ],
+                            if (hasFacebook) ...[
+                              const SizedBox(width: 6),
+                              const _CardIconBadge(
+                                icon: Icons.facebook,
+                                small: true,
+                              ),
+                            ],
+                          ],
+                        ),
                       ],
                     ),
                   ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

@@ -10,11 +10,17 @@ import '../../utils/app_theme.dart';
 import '../../utils/app_validators.dart';
 import '../../utils/local_file_image.dart';
 import '../../utils/phone_utils.dart';
+import '../../utils/public_card_templates.dart';
 
 class EditProfileScreen extends StatefulWidget {
-  const EditProfileScreen({super.key, required this.initialCard});
+  const EditProfileScreen({
+    super.key,
+    required this.initialCard,
+    this.requireCompleteSetup = false,
+  });
 
   final UserModel initialCard;
+  final bool requireCompleteSetup;
 
   @override
   State<EditProfileScreen> createState() => _EditProfileScreenState();
@@ -115,6 +121,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   final ImagePicker _picker = ImagePicker();
 
   String? _photoPath;
+  String _selectedTemplateId = defaultPublicCardTemplateId;
   Set<String> _selectedContentKeys = <String>{};
   bool _leadCaptureEnabled = false;
   bool _isSaving = false;
@@ -152,6 +159,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _linkedinController.text = card.linkedin;
     _descriptionController.text = card.description;
     _photoPath = card.profilePhotoPath;
+    _selectedTemplateId = card.selectedTemplate;
     _leadCaptureEnabled = card.leadCaptureEnabled;
     _selectedContentKeys = _deriveDefaultSelection(card);
   }
@@ -550,6 +558,18 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     if (!_formKey.currentState!.validate()) {
       return;
     }
+    if (widget.requireCompleteSetup &&
+        _phoneController.text.trim().isEmpty &&
+        _emailController.text.trim().isEmpty &&
+        _websiteController.text.trim().isEmpty &&
+        _linkedinController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Add at least one contact detail to continue.'),
+        ),
+      );
+      return;
+    }
 
     setState(() => _isSaving = true);
     try {
@@ -563,6 +583,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         website: _websiteController.text.trim(),
         linkedin: _linkedinController.text.trim(),
         description: _descriptionController.text.trim(),
+        selectedTemplate: _selectedTemplateId,
         profilePhotoPath: _photoPath,
         leadCaptureEnabled: _leadCaptureEnabled,
         appLinks: <String, String>{
@@ -594,7 +615,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Profile updated')),
       );
-      Navigator.of(context).pop(shouldPromptNfcUpsell);
+      if (!widget.requireCompleteSetup) {
+        Navigator.of(context).pop(shouldPromptNfcUpsell);
+      }
     } catch (error) {
       if (!mounted) {
         return;
@@ -680,187 +703,231 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppTheme.background(context),
-      body: SafeArea(
-        child: Column(
-          children: <Widget>[
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
-                child: Form(
-                  key: _formKey,
-                  child: Column(
-                    children: <Widget>[
-                      Row(
-                        children: <Widget>[
-                          Container(
-                            width: 54,
-                            height: 54,
-                            decoration: BoxDecoration(
-                              color: AppTheme.panel(context),
-                              shape: BoxShape.circle,
-                              border:
-                                  Border.all(color: AppTheme.outline(context)),
-                            ),
-                            child: IconButton(
-                              onPressed: () => Navigator.of(context).maybePop(),
-                              icon: Icon(
-                                Icons.arrow_back_rounded,
-                                size: 34,
-                                color: AppTheme.textStrong(context),
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            child: Text(
-                              'Edit Page',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 22,
-                                fontWeight: FontWeight.w700,
-                                color: AppTheme.textStrong(context),
-                              ),
-                            ),
-                          ),
-                          SizedBox(
-                            width: 54,
-                            height: 54,
-                            child: _canDeleteCard
-                                ? IconButton(
-                                    onPressed: _isSaving ? null : _deleteCard,
-                                    icon: const Icon(
-                                      Icons.delete_outline_rounded,
-                                      color: Color(0xFFDC2626),
-                                      size: 28,
+    return PopScope(
+      canPop: !widget.requireCompleteSetup,
+      child: Scaffold(
+        backgroundColor: AppTheme.background(context),
+        body: SafeArea(
+          child: Column(
+            children: <Widget>[
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      children: <Widget>[
+                        Row(
+                          children: <Widget>[
+                            SizedBox(
+                              width: 54,
+                              height: 54,
+                              child: widget.requireCompleteSetup
+                                  ? const SizedBox.shrink()
+                                  : Container(
+                                      decoration: BoxDecoration(
+                                        color: AppTheme.panel(context),
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: AppTheme.outline(context),
+                                        ),
+                                      ),
+                                      child: IconButton(
+                                        onPressed: () =>
+                                            Navigator.of(context).maybePop(),
+                                        icon: Icon(
+                                          Icons.arrow_back_rounded,
+                                          size: 34,
+                                          color: AppTheme.textStrong(context),
+                                        ),
+                                      ),
                                     ),
-                                  )
-                                : const SizedBox.shrink(),
+                            ),
+                            Expanded(
+                              child: Text(
+                                widget.requireCompleteSetup
+                                    ? 'Setup Business Card'
+                                    : 'Edit Page',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTheme.textStrong(context),
+                                ),
+                              ),
+                            ),
+                            SizedBox(
+                              width: 54,
+                              height: 54,
+                              child: _canDeleteCard &&
+                                      !widget.requireCompleteSetup
+                                  ? IconButton(
+                                      onPressed: _isSaving ? null : _deleteCard,
+                                      icon: const Icon(
+                                        Icons.delete_outline_rounded,
+                                        color: Color(0xFFDC2626),
+                                        size: 28,
+                                      ),
+                                    )
+                                  : const SizedBox.shrink(),
+                            ),
+                          ],
+                        ),
+                        if (widget.requireCompleteSetup) ...[
+                          const SizedBox(height: 10),
+                          Text(
+                            'Complete your card to continue.',
+                            style: TextStyle(
+                              color: AppTheme.textSoft(context),
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ],
-                      ),
-                      const SizedBox(height: 14),
-                      _buildField(
-                        label: 'Page Name',
-                        controller: _pageNameController,
-                      ),
-                      const SizedBox(height: 16),
-                      _buildHeroCard(),
-                      const SizedBox(height: 18),
-                      _buildField(
-                        label: 'Name (required)',
-                        controller: _firstNameController,
-                        validator: (value) => AppValidators.requiredField(value,
-                            fieldName: 'Name'),
-                      ),
-                      const SizedBox(height: 12),
-                      _buildField(
-                        label: 'Title',
-                        controller: _titleController,
-                      ),
-                      const SizedBox(height: 12),
-                      _buildField(
-                        label: 'Phone',
-                        controller: _phoneController,
-                        keyboardType: TextInputType.phone,
-                      ),
-                      const SizedBox(height: 12),
-                      _buildField(
-                        label: 'Phone (Alt)',
-                        controller: _phoneAltController,
-                        keyboardType: TextInputType.phone,
-                      ),
-                      const SizedBox(height: 12),
-                      _buildField(
-                        label: 'Email',
-                        controller: _emailController,
-                        keyboardType: TextInputType.emailAddress,
-                        validator: (value) =>
-                            AppValidators.optionalEmail(value),
-                      ),
-                      const SizedBox(height: 12),
-                      _buildField(
-                        label: 'Website',
-                        controller: _websiteController,
-                        keyboardType: TextInputType.url,
-                        validator: (value) => AppValidators.optionalUrl(value),
-                      ),
-                      const SizedBox(height: 12),
-                      _buildField(
-                        label: 'LinkedIn',
-                        controller: _linkedinController,
-                        keyboardType: TextInputType.url,
-                        validator: (value) => AppValidators.optionalUrl(value),
-                      ),
-                      const SizedBox(height: 12),
-                      _buildField(
-                        label: 'Description',
-                        controller: _descriptionController,
-                        maxLines: 4,
-                      ),
-                      const SizedBox(height: 24),
-                      // Lead Capture Toggle
-                      Container(
-                        decoration: BoxDecoration(
-                          color: AppTheme.panel(context),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: AppTheme.outline(context)),
+                        const SizedBox(height: 14),
+                        _buildField(
+                          label: 'Page Name',
+                          controller: _pageNameController,
+                          validator: widget.requireCompleteSetup
+                              ? (value) => AppValidators.requiredField(
+                                    value,
+                                    fieldName: 'Page Name',
+                                  )
+                              : null,
                         ),
-                        child: SwitchListTile(
-                          value: _leadCaptureEnabled,
-                          onChanged: (value) =>
-                              setState(() => _leadCaptureEnabled = value),
-                          title: const Text('Lead Capture Mode',
-                              style: TextStyle(
-                                  fontWeight: FontWeight.w700, fontSize: 16)),
-                          subtitle: const Text(
-                              'Show a form to capture visitor info',
-                              style: TextStyle(fontSize: 12)),
-                          activeColor: AppTheme.primary,
+                        const SizedBox(height: 16),
+                        _buildHeroCard(),
+                        const SizedBox(height: 18),
+                        _buildField(
+                          label: 'Name (required)',
+                          controller: _firstNameController,
+                          validator: (value) => AppValidators.requiredField(
+                              value,
+                              fieldName: 'Name'),
                         ),
-                      ),
-                      const SizedBox(height: 24),
-                      _buildAddContentLauncher(),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
-              child: SizedBox(
-                width: double.infinity,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(999),
-                    gradient: const LinearGradient(
-                      colors: <Color>[AppTheme.primary, AppTheme.secondary],
-                    ),
-                  ),
-                  child: ElevatedButton(
-                    onPressed: _isSaving ? null : _save,
-                    style: ElevatedButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      backgroundColor: Colors.transparent,
-                      shadowColor: Colors.transparent,
-                      disabledBackgroundColor: Colors.transparent,
-                      padding: const EdgeInsets.symmetric(vertical: 18),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                    child: Text(
-                      _isSaving ? 'Saving...' : 'Done',
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                      ),
+                        const SizedBox(height: 12),
+                        _buildField(
+                          label: 'Title',
+                          controller: _titleController,
+                          validator: widget.requireCompleteSetup
+                              ? (value) => AppValidators.requiredField(
+                                    value,
+                                    fieldName: 'Title',
+                                  )
+                              : null,
+                        ),
+                        const SizedBox(height: 12),
+                        _buildField(
+                          label: 'Phone',
+                          controller: _phoneController,
+                          keyboardType: TextInputType.phone,
+                        ),
+                        const SizedBox(height: 12),
+                        _buildField(
+                          label: 'Phone (Alt)',
+                          controller: _phoneAltController,
+                          keyboardType: TextInputType.phone,
+                        ),
+                        const SizedBox(height: 12),
+                        _buildField(
+                          label: 'Email',
+                          controller: _emailController,
+                          keyboardType: TextInputType.emailAddress,
+                          validator: (value) =>
+                              AppValidators.optionalEmail(value),
+                        ),
+                        const SizedBox(height: 12),
+                        _buildField(
+                          label: 'Website',
+                          controller: _websiteController,
+                          keyboardType: TextInputType.url,
+                          validator: (value) =>
+                              AppValidators.optionalUrl(value),
+                        ),
+                        const SizedBox(height: 12),
+                        _buildField(
+                          label: 'LinkedIn',
+                          controller: _linkedinController,
+                          keyboardType: TextInputType.url,
+                          validator: (value) =>
+                              AppValidators.optionalUrl(value),
+                        ),
+                        const SizedBox(height: 12),
+                        _buildField(
+                          label: 'Description',
+                          controller: _descriptionController,
+                          maxLines: 4,
+                        ),
+                        const SizedBox(height: 16),
+                        _buildTemplateSelector(),
+                        const SizedBox(height: 24),
+                        // Lead Capture Toggle
+                        Container(
+                          decoration: BoxDecoration(
+                            color: AppTheme.panel(context),
+                            borderRadius: BorderRadius.circular(20),
+                            border:
+                                Border.all(color: AppTheme.outline(context)),
+                          ),
+                          child: SwitchListTile(
+                            value: _leadCaptureEnabled,
+                            onChanged: (value) =>
+                                setState(() => _leadCaptureEnabled = value),
+                            title: const Text('Lead Capture Mode',
+                                style: TextStyle(
+                                    fontWeight: FontWeight.w700, fontSize: 16)),
+                            subtitle: const Text(
+                                'Show a form to capture visitor info',
+                                style: TextStyle(fontSize: 12)),
+                            activeColor: AppTheme.primary,
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+                        _buildAddContentLauncher(),
+                      ],
                     ),
                   ),
                 ),
               ),
-            ),
-          ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(999),
+                      gradient: const LinearGradient(
+                        colors: <Color>[AppTheme.primary, AppTheme.secondary],
+                      ),
+                    ),
+                    child: ElevatedButton(
+                      onPressed: _isSaving ? null : _save,
+                      style: ElevatedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        backgroundColor: Colors.transparent,
+                        shadowColor: Colors.transparent,
+                        disabledBackgroundColor: Colors.transparent,
+                        padding: const EdgeInsets.symmetric(vertical: 18),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                      child: Text(
+                        _isSaving
+                            ? 'Saving...'
+                            : widget.requireCompleteSetup
+                                ? 'Save and Continue'
+                                : 'Done',
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -956,6 +1023,52 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                     )
                   : null,
             ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTemplateSelector() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Card Template',
+          style: TextStyle(
+            color: AppTheme.textStrong(context),
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Pick a theme for your public web card. The same style will show when someone opens your card link.',
+          style: TextStyle(
+            color: AppTheme.textSoft(context),
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+            height: 1.4,
+          ),
+        ),
+        const SizedBox(height: 14),
+        SizedBox(
+          height: 214,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            itemCount: publicCardTemplates.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 12),
+            itemBuilder: (context, index) {
+              final template = publicCardTemplates[index];
+              final isSelected = template.id == _selectedTemplateId;
+
+              return _TemplatePreviewCard(
+                template: template,
+                isSelected: isSelected,
+                onTap: () => setState(() => _selectedTemplateId = template.id),
+              );
+            },
           ),
         ),
       ],
@@ -1141,4 +1254,202 @@ class _ContentItemDefinition {
   final String section;
   final IconData icon;
   final Color iconBackground;
+}
+
+class _TemplatePreviewCard extends StatelessWidget {
+  const _TemplatePreviewCard({
+    required this.template,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  final PublicCardTemplate template;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(24),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        width: 220,
+        height: double.infinity,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppTheme.panel(context),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(
+            color: isSelected ? AppTheme.primary : AppTheme.outline(context),
+            width: isSelected ? 2 : 1,
+          ),
+          boxShadow: isSelected
+              ? [
+                  BoxShadow(
+                    color: AppTheme.primary.withOpacity(0.18),
+                    blurRadius: 16,
+                    offset: const Offset(0, 8),
+                  ),
+                ]
+              : null,
+        ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final isCompact = constraints.maxHeight < 200 || textScale > 1.05;
+            final previewTop = isCompact ? 10.0 : 12.0;
+            final previewAvatarTop = isCompact ? 24.0 : 30.0;
+            final previewBottom = isCompact ? 10.0 : 12.0;
+            final previewBarHeight = isCompact ? 8.0 : 10.0;
+            final previewChipHeight = isCompact ? 16.0 : 18.0;
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Container(
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: template.previewGradient,
+                      ),
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: Stack(
+                      children: [
+                        Positioned(
+                          top: previewTop,
+                          left: 12,
+                          right: 52,
+                          child: Container(
+                            height: previewBarHeight,
+                            decoration: BoxDecoration(
+                              color:
+                                  template.textPrimaryColor.withOpacity(0.78),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          top: previewAvatarTop,
+                          left: 12,
+                          child: Container(
+                            width: isCompact ? 30 : 34,
+                            height: isCompact ? 30 : 34,
+                            decoration: BoxDecoration(
+                              color: template.primaryColor.withOpacity(0.92),
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          top: previewAvatarTop + 2,
+                          left: 56,
+                          right: 14,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                height: isCompact ? 7 : 8,
+                                decoration: BoxDecoration(
+                                  color: template.textPrimaryColor
+                                      .withOpacity(0.92),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                              ),
+                              SizedBox(height: isCompact ? 6 : 8),
+                              Container(
+                                height: isCompact ? 7 : 8,
+                                width: 96,
+                                decoration: BoxDecoration(
+                                  color: template.textPrimaryColor
+                                      .withOpacity(0.68),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Positioned(
+                          bottom: previewBottom,
+                          left: 12,
+                          right: 12,
+                          child: Row(
+                            children: List<Widget>.generate(
+                              3,
+                              (index) => Expanded(
+                                child: Container(
+                                  height: previewChipHeight,
+                                  margin: EdgeInsets.only(
+                                      right: index == 2 ? 0 : 8),
+                                  decoration: BoxDecoration(
+                                    color:
+                                        template.textPrimaryColor.withOpacity(
+                                      index == 0 ? 0.94 : 0.78,
+                                    ),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                SizedBox(height: isCompact ? 8 : 10),
+                Text(
+                  template.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: AppTheme.textStrong(context),
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  template.description,
+                  maxLines: isCompact ? 1 : 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: AppTheme.textSoft(context),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    height: 1.35,
+                  ),
+                ),
+                SizedBox(height: isCompact ? 8 : 10),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? AppTheme.primary.withOpacity(0.12)
+                        : AppTheme.outline(context).withOpacity(0.24),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    isSelected ? 'Selected' : 'Tap to use',
+                    style: TextStyle(
+                      color: isSelected
+                          ? AppTheme.primary
+                          : AppTheme.textSoft(context),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
 }

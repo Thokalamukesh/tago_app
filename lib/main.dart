@@ -32,13 +32,15 @@ Future<void> main() async {
   final publicCardToken = _extractPublicCardToken();
   NotificationService? notificationService;
 
-  if (publicCardToken == null) {
-    try {
+  try {
+    if (publicCardToken == null) {
       notificationService = await _initializeAppDependencies();
-    } catch (error, stackTrace) {
-      debugPrint('Startup initialization failed: $error');
-      debugPrintStack(stackTrace: stackTrace);
+    } else {
+      await _initializeFirebase();
     }
+  } catch (error, stackTrace) {
+    debugPrint('Startup initialization failed: $error');
+    debugPrintStack(stackTrace: stackTrace);
   }
 
   runApp(
