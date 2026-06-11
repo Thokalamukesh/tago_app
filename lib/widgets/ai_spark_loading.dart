@@ -158,35 +158,41 @@ class _AiGeminiGlyph extends StatelessWidget {
     final turn = (pulse - 0.5) * 0.06;
     final glowOpacity = 0.18 + (pulse * 0.24);
     final iconSize = compact ? size * 0.9 : size * 1.1;
+    final glyphSize = compact ? size * 1.25 : size * 2.2;
 
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        Container(
-          width: compact ? size * 1.2 : size * 2.15,
-          height: compact ? size * 1.2 : size * 2.15,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: RadialGradient(
-              colors: [
-                color.withOpacity(glowOpacity),
-                color.withOpacity(0.02),
-              ],
+    return SizedBox.square(
+      dimension: glyphSize,
+      child: Stack(
+        alignment: Alignment.center,
+        fit: StackFit.expand,
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(
+                center: Alignment.center,
+                colors: [
+                  color.withOpacity(glowOpacity),
+                  color.withOpacity(0.02),
+                ],
+              ),
             ),
           ),
-        ),
-        Transform.rotate(
-          angle: turn,
-          child: Transform.scale(
-            scale: scale,
-            child: Icon(
-              Icons.auto_awesome_rounded,
-              size: iconSize,
-              color: color,
+          Center(
+            child: Transform.rotate(
+              angle: turn,
+              child: Transform.scale(
+                scale: scale,
+                child: Icon(
+                  Icons.auto_awesome_rounded,
+                  size: iconSize,
+                  color: color,
+                ),
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

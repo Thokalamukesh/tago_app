@@ -174,27 +174,31 @@ class _LatestOrderCard extends StatelessWidget {
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(friendlyId,
-                      style: const TextStyle(
-                          color: AppTheme.primary,
-                          fontWeight: FontWeight.w900,
-                          fontSize: 14)),
-                  const SizedBox(height: 2),
-                  Text(
-                    order.customerName.isEmpty
-                        ? 'NFC Card'
-                        : order.customerName,
-                    style: TextStyle(
-                        color: AppTheme.textStrong(context),
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800),
-                  ),
-                ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(friendlyId,
+                        style: const TextStyle(
+                            color: AppTheme.primary,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 14)),
+                    const SizedBox(height: 2),
+                    Text(
+                      order.customerName.isEmpty
+                          ? 'NFC Card'
+                          : order.customerName,
+                      style: TextStyle(
+                          color: AppTheme.textStrong(context),
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800),
+                    ),
+                  ],
+                ),
               ),
+              const SizedBox(width: 12),
               _StatusChip(status: order.status),
             ],
           ),
@@ -239,6 +243,7 @@ class _OrderHistoryCard extends StatelessWidget {
         border: Border.all(color: AppTheme.outline(context)),
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
             padding: const EdgeInsets.all(10),
@@ -265,6 +270,7 @@ class _OrderHistoryCard extends StatelessWidget {
               ],
             ),
           ),
+          const SizedBox(width: 10),
           _StatusChip(status: order.status, compact: true),
         ],
       ),

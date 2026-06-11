@@ -4,6 +4,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -14,6 +15,7 @@ import '../../repositories/card_repository.dart';
 import '../../services/device_contacts_service.dart';
 import '../../services/qr_service.dart';
 import '../../utils/contact_vcard_download.dart';
+import '../../utils/local_file_image.dart';
 import '../../utils/phone_utils.dart';
 import '../../utils/public_card_templates.dart';
 import '../../widgets/ai_spark_loading.dart';
@@ -38,19 +40,26 @@ class _PublicCardScreenState extends State<PublicCardScreen>
   late final ICardRepository _cardRepository = Firebase.apps.isNotEmpty
       ? FirebaseCardRepository()
       : InMemoryCardRepository();
-  late final AnimationController _paperController;
-  late final List<_PaperDrop> _paperDrops = List<_PaperDrop>.generate(
-    14,
+  late final AnimationController _celebrationController;
+  late final List<_ConfettiPiece> _confettiPieces = List<_ConfettiPiece>.generate(
+    52,
     (index) {
       final seed = index * 17 + 11;
-      return _PaperDrop(
-        horizontalFactor: ((seed * 37) % 100) / 100,
-        size: 18 + (seed % 18).toDouble(),
-        drift: ((seed % 9) - 4) / 90,
-        rotationOffset: (seed % 11) * 0.18,
-        speedFactor: 0.7 + ((seed % 7) / 10),
-        delayFactor: (index % 6) / 6,
+      final fromLeft = index.isEven;
+      return _ConfettiPiece(
+        originFactor: fromLeft ? 0.12 : 0.88,
+        originHeight: 98 + (index % 4) * 8,
+        size: 8 + (seed % 12).toDouble(),
+        velocityXFactor:
+            (fromLeft ? 0.16 : -0.16) + ((seed % 7) - 3) / 120,
+        velocityYFactor: -0.28 - ((seed % 9) / 75),
+        gravityFactor: 0.28 + ((seed % 6) / 26),
+        swayFactor: 0.015 + ((seed % 5) / 900),
+        rotationOffset: (seed % 11) * 0.22,
+        rotationSpeed: 1.2 + ((seed % 7) / 4),
+        delayFactor: (index % 10) / 24,
         colorIndex: index % 4,
+        shapeStyle: index % 6,
       );
     },
   );
@@ -62,15 +71,15 @@ class _PublicCardScreenState extends State<PublicCardScreen>
   @override
   void initState() {
     super.initState();
-    _paperController = AnimationController(
+    _celebrationController = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 10),
-    )..repeat();
+      duration: const Duration(milliseconds: 3200),
+    )..forward();
   }
 
   @override
   void dispose() {
-    _paperController.dispose();
+    _celebrationController.dispose();
     _leadNameController.dispose();
     _leadEmailController.dispose();
     _leadPhoneController.dispose();
@@ -87,6 +96,11 @@ class _PublicCardScreenState extends State<PublicCardScreen>
         backgroundColor: const Color(0xFF101726),
       ),
     );
+  }
+
+  Future<void> _copyShareLink(String shareUrl) async {
+    await Clipboard.setData(ClipboardData(text: shareUrl));
+    _showMessage('Public card link copied.');
   }
 
   Future<void> _launchUri(Uri uri, {required String errorMessage}) async {
@@ -220,12 +234,13 @@ class _PublicCardScreenState extends State<PublicCardScreen>
               Positioned.fill(
                 child: IgnorePointer(
                   child: AnimatedBuilder(
-                    animation: _paperController,
+                    animation: _celebrationController,
                     builder: (context, child) => CustomPaint(
-                      painter: _PaperRainPainter(
-                        progress: _paperController.value,
-                        papers: _paperDrops,
+                      painter: _PartyPopperPainter(
+                        progress: _celebrationController.value,
+                        pieces: _confettiPieces,
                         palette: template.paperColors,
+                        accentColor: template.primaryColor,
                       ),
                     ),
                   ),
@@ -331,28 +346,318 @@ class _PublicCardScreenState extends State<PublicCardScreen>
     required String shareUrl,
     required PublicCardTemplate template,
   }) {
-    final directCount = _directActions(actions).length;
-    final secondaryCount = _secondaryActions(actions).length;
+    final gridActions = _buildClassicGridActions(actions);
+    final introLine = user.description.trim().isEmpty
+        ? 'Welcome to my digital business card.'
+        : user.description.trim();
+    final helperLine = _buildClassicHelperLine(user, gridActions.length);
 
-    return Column(
-      children: [
-        _buildTopBar(template),
-        const SizedBox(height: 20),
-        _buildClassicHeroBanner(
-          user: user,
-          directCount: directCount,
-          secondaryCount: secondaryCount,
-          shareUrl: shareUrl,
-          template: template,
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 430),
+        child: Column(
+          children: [
+            _buildClassicPhoneCard(
+              user: user,
+              shareUrl: shareUrl,
+              introLine: introLine,
+              helperLine: helperLine,
+              actions: gridActions,
+              template: template,
+            ),
+          ],
         ),
-        const SizedBox(height: 18),
-        _buildClassicDetailsStage(
-          user: user,
-          actions: actions,
-          shareUrl: shareUrl,
-          template: template,
+      ),
+    );
+  }
+
+  Widget _buildClassicPhoneCard({
+    required UserModel user,
+    required String shareUrl,
+    required String introLine,
+    required String helperLine,
+    required List<_ShareAction> actions,
+    required PublicCardTemplate template,
+  }) {
+    final roleLine = _companyRoleLine(user);
+
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: template.surfaceColor,
+        borderRadius: BorderRadius.circular(38),
+        border: Border.all(color: template.surfaceBorderColor),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0x22111827),
+            blurRadius: 40,
+            offset: const Offset(0, 24),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(38),
+        child: Column(
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.bottomCenter,
+              children: [
+                _buildClassicPhoneHeader(template),
+                Positioned(
+                  bottom: -56,
+                  child: _ProfileAvatar(
+                    user: user,
+                    size: 112,
+                    accentColor: template.accentColor,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 72),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 26),
+              child: Column(
+                children: [
+                  Text(
+                    user.name.trim().isEmpty ? 'Digital Profile' : user.name.trim(),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: template.textPrimaryColor,
+                      fontSize: 31,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: -0.9,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    roleLine,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: template.primaryColor,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  if (helperLine.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      helperLine,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: template.textMutedColor,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  Text(
+                    introLine,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: template.textSecondaryColor,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      height: 1.5,
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: _isSavingToPhone ? null : () => _saveToPhone(user),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: template.primaryColor,
+                        foregroundColor: template.primaryForegroundColor,
+                        padding: const EdgeInsets.symmetric(vertical: 18),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        textStyle: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      child: _isSavingToPhone
+                          ? const AiSparkLoading(
+                              compact: true,
+                              color: Colors.white,
+                              size: 18,
+                            )
+                          : const Text('Save Contact'),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _ClassicUtilityButton(
+                          icon: Icons.ios_share_rounded,
+                          label: 'Share Link',
+                          onTap: () => Share.share(
+                            'Check out ${user.name}\'s digital card: $shareUrl',
+                          ),
+                          template: template,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _ClassicUtilityButton(
+                          icon: Icons.link_rounded,
+                          label: 'Copy Link',
+                          onTap: () => _copyShareLink(shareUrl),
+                          template: template,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 26),
+                  _buildClassicActionGrid(
+                    actions: actions,
+                    template: template,
+                  ),
+                  if (actions.isNotEmpty) ...[
+                    const SizedBox(height: 18),
+                    _buildClassicFooterNote(template, actions.length),
+                  ],
+                ],
+              ),
+            ),
+          ],
         ),
-      ],
+      ),
+    );
+  }
+
+  Widget _buildClassicPhoneHeader(PublicCardTemplate template) {
+    return Container(
+      height: 126,
+      width: double.infinity,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            const Color(0xFFF6F7FA),
+            const Color(0xFFE8ECF2),
+          ],
+        ),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            top: -24,
+            right: -10,
+            child: Container(
+              width: 110,
+              height: 110,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white.withOpacity(0.45),
+              ),
+            ),
+          ),
+          Positioned(
+            left: 22,
+            top: 18,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(0.92),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: const Color(0xFFE5E7EB)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.verified_user_outlined,
+                    size: 16,
+                    color: template.primaryColor,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Public Card',
+                    style: TextStyle(
+                      color: template.textPrimaryColor,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildClassicActionGrid({
+    required List<_ShareAction> actions,
+    required PublicCardTemplate template,
+  }) {
+    if (actions.isEmpty) {
+      return _buildSectionEmptyState(
+        template: template,
+        icon: Icons.widgets_outlined,
+        title: 'No public links added yet',
+        message: 'Add email, phone, website, or social links to fill this card.',
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = constraints.maxWidth < 280 ? 2 : 3;
+        const spacing = 16.0;
+        final itemWidth =
+            (constraints.maxWidth - ((columns - 1) * spacing)) / columns;
+
+        return Wrap(
+          spacing: spacing,
+          runSpacing: 16,
+          children: actions
+              .map(
+                (action) => SizedBox(
+                  width: itemWidth,
+                  child: _ClassicActionTile(
+                    action: action,
+                    label: _classicActionLabel(action),
+                    onTap: action.uri == null
+                        ? null
+                        : () => _launchUri(
+                              action.uri!,
+                              errorMessage: 'Could not open ${action.label}.',
+                            ),
+                  ),
+                ),
+              )
+              .toList(growable: false),
+        );
+      },
+    );
+  }
+
+  Widget _buildClassicFooterNote(PublicCardTemplate template, int actionCount) {
+    final label = actionCount == 1 ? 'channel' : 'channels';
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE5E7EB)),
+      ),
+      child: Text(
+        '$actionCount public $label ready. Tap any icon to connect instantly.',
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          color: template.textMutedColor,
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
     );
   }
 
@@ -2103,6 +2408,69 @@ class _PublicCardScreenState extends State<PublicCardScreen>
         label == 'linkedin';
   }
 
+  List<_ShareAction> _buildClassicGridActions(List<_ShareAction> actions) {
+    final actionable = actions.where((action) => action.uri != null).toList();
+    actionable.sort((a, b) {
+      final aPriority = _classicActionPriority(a);
+      final bPriority = _classicActionPriority(b);
+      if (aPriority != bPriority) {
+        return aPriority.compareTo(bPriority);
+      }
+      return a.label.toLowerCase().compareTo(b.label.toLowerCase());
+    });
+    return actionable;
+  }
+
+  int _classicActionPriority(_ShareAction action) {
+    final label = action.label.toLowerCase().trim();
+    if (label == 'email') {
+      return 0;
+    }
+    if (label == 'linkedin') {
+      return 1;
+    }
+    if (label.startsWith('call')) {
+      return 2;
+    }
+    if (label == 'website') {
+      return 3;
+    }
+    if (label.startsWith('whatsapp')) {
+      return 4;
+    }
+    if (label == 'instagram') {
+      return 5;
+    }
+    if (label == 'facebook') {
+      return 6;
+    }
+    if (label == 'youtube') {
+      return 7;
+    }
+    if (label == 'tiktok') {
+      return 8;
+    }
+    if (label == 'discord') {
+      return 9;
+    }
+    if (label == 'linktree') {
+      return 10;
+    }
+    return 20;
+  }
+
+  String _buildClassicHelperLine(UserModel user, int actionCount) {
+    if (actionCount > 0) {
+      return actionCount == 1
+          ? '1 quick contact option'
+          : '$actionCount quick contact options';
+    }
+    if (user.company.trim().isNotEmpty && user.role.trim().isEmpty) {
+      return user.company.trim();
+    }
+    return '';
+  }
+
   List<_ShareAction> _buildActions(UserModel user) {
     final actions = <_ShareAction>[];
     final phoneEntries = resolvePhoneEntries(
@@ -2284,6 +2652,154 @@ class _PrimaryActionButton extends StatelessWidget {
   }
 }
 
+class _ClassicUtilityButton extends StatelessWidget {
+  const _ClassicUtilityButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    required this.template,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final PublicCardTemplate template;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        height: 48,
+        decoration: BoxDecoration(
+          color: const Color(0xFFF8FAFC),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFFE5E7EB)),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 18, color: template.primaryColor),
+            const SizedBox(width: 8),
+            Text(
+              label,
+              style: TextStyle(
+                color: template.textPrimaryColor,
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ClassicActionTile extends StatelessWidget {
+  const _ClassicActionTile({
+    required this.action,
+    required this.label,
+    this.onTap,
+  });
+
+  final _ShareAction action;
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(24),
+      child: Column(
+        children: [
+          Container(
+            width: 72,
+            height: 72,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: const Color(0xFFE5E7EB)),
+              boxShadow: [
+                BoxShadow(
+                  color: action.color.withOpacity(0.18),
+                  blurRadius: 18,
+                  offset: const Offset(0, 10),
+                ),
+              ],
+            ),
+            child: Center(
+              child: Icon(
+                action.iconData,
+                color: action.color,
+                size: 31,
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Color(0xFF374151),
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProfileAvatar extends StatelessWidget {
+  const _ProfileAvatar({
+    required this.user,
+    required this.size,
+    required this.accentColor,
+  });
+
+  final UserModel user;
+  final double size;
+  final Color accentColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final avatarImage = localFileImageProvider(user.profilePhotoPath);
+    if (avatarImage != null) {
+      return Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.white, width: 4),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x22111827),
+              blurRadius: 20,
+              offset: Offset(0, 10),
+            ),
+          ],
+          image: DecorationImage(
+            image: avatarImage,
+            fit: BoxFit.cover,
+          ),
+        ),
+      );
+    }
+
+    return _GeneratedAvatar(
+      seedText: '${user.name}|${user.company}|${user.role}|profile',
+      size: size,
+      accentColor: accentColor,
+    );
+  }
+}
+
 class _ConnectEntry {
   const _ConnectEntry({
     required this.label,
@@ -2447,90 +2963,248 @@ class _ConnectActionButton extends StatelessWidget {
   }
 }
 
-class _PaperDrop {
-  const _PaperDrop({
-    required this.horizontalFactor,
+class _ConfettiPiece {
+  const _ConfettiPiece({
+    required this.originFactor,
+    required this.originHeight,
     required this.size,
-    required this.drift,
+    required this.velocityXFactor,
+    required this.velocityYFactor,
+    required this.gravityFactor,
+    required this.swayFactor,
     required this.rotationOffset,
-    required this.speedFactor,
+    required this.rotationSpeed,
     required this.delayFactor,
     required this.colorIndex,
+    required this.shapeStyle,
   });
 
-  final double horizontalFactor;
+  final double originFactor;
+  final double originHeight;
   final double size;
-  final double drift;
+  final double velocityXFactor;
+  final double velocityYFactor;
+  final double gravityFactor;
+  final double swayFactor;
   final double rotationOffset;
-  final double speedFactor;
+  final double rotationSpeed;
   final double delayFactor;
   final int colorIndex;
+  final int shapeStyle;
 }
 
-class _PaperRainPainter extends CustomPainter {
-  const _PaperRainPainter({
+class _PartyPopperPainter extends CustomPainter {
+  const _PartyPopperPainter({
     required this.progress,
-    required this.papers,
+    required this.pieces,
     required this.palette,
+    required this.accentColor,
   });
 
   final double progress;
-  final List<_PaperDrop> papers;
+  final List<_ConfettiPiece> pieces;
   final List<Color> palette;
+  final Color accentColor;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final shadowPaint = Paint()..color = const Color(0x14000000);
-    for (final paper in papers) {
-      final shifted = (progress * paper.speedFactor + paper.delayFactor) % 1.0;
-      final x = (size.width * paper.horizontalFactor) +
-          math.sin(shifted * math.pi * 2) * size.width * paper.drift;
-      final y = (size.height + 220) * shifted - 160;
-      final rotation = paper.rotationOffset + shifted * math.pi * 2;
-      final opacity = (0.28 + (1 - shifted) * 0.28).clamp(0.0, 1.0);
-      final color = palette[paper.colorIndex % palette.length];
-      final paint = Paint()..color = color.withOpacity(opacity);
-      final rect = Rect.fromCenter(
-        center: Offset(x, y),
-        width: paper.size * 1.2,
-        height: paper.size * 1.55,
+    if (progress <= 0) {
+      return;
+    }
+
+    final launcherOpacity = ((0.34 - progress) / 0.34).clamp(0.0, 1.0);
+    if (launcherOpacity > 0.02) {
+      _drawPopperCone(
+        canvas,
+        origin: Offset(size.width * 0.08, 108),
+        angle: -0.28,
+        color: accentColor.withOpacity(launcherOpacity * 0.9),
       );
+      _drawPopperCone(
+        canvas,
+        origin: Offset(size.width * 0.92, 108),
+        angle: 3.42,
+        color: accentColor.withOpacity(launcherOpacity * 0.9),
+      );
+    }
+
+    for (final piece in pieces) {
+      final delayed = ((progress - piece.delayFactor) / (1 - piece.delayFactor))
+          .clamp(0.0, 1.0);
+      if (delayed <= 0) {
+        continue;
+      }
+
+      final originX = size.width * piece.originFactor;
+      final originY = piece.originHeight;
+      final sway = math.sin(
+            (delayed * math.pi * 4) + piece.rotationOffset,
+          ) *
+          size.width *
+          piece.swayFactor;
+      final x =
+          originX + (size.width * piece.velocityXFactor * delayed) + sway;
+      final y = originY +
+          (size.height * piece.velocityYFactor * delayed) +
+          (size.height * piece.gravityFactor * delayed * delayed);
+      final rotation =
+          piece.rotationOffset + delayed * math.pi * piece.rotationSpeed;
+      final fadeOut = (1 - delayed).clamp(0.0, 1.0);
+      final opacity = math.pow(fadeOut, 1.35).toDouble().clamp(0.0, 1.0);
+      if (opacity <= 0.02) {
+        continue;
+      }
+      final color = palette[piece.colorIndex % palette.length].withOpacity(opacity);
 
       canvas.save();
-      canvas.translate(rect.center.dx, rect.center.dy);
+      canvas.translate(x, y);
       canvas.rotate(rotation);
-      final drawRect = Rect.fromCenter(
-        center: Offset.zero,
-        width: rect.width,
-        height: rect.height,
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          drawRect.shift(const Offset(2, 3)),
-          const Radius.circular(5),
-        ),
-        shadowPaint,
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(drawRect, const Radius.circular(4)),
-        paint,
-      );
-      canvas.drawLine(
-        Offset(-rect.width * 0.22, -rect.height * 0.08),
-        Offset(rect.width * 0.22, -rect.height * 0.08),
-        Paint()
-          ..color = Colors.black.withOpacity(0.06)
-          ..strokeWidth = 1,
+      _drawConfettiShape(
+        canvas,
+        piece: piece,
+        color: color,
       );
       canvas.restore();
     }
   }
 
+  void _drawPopperCone(
+    Canvas canvas, {
+    required Offset origin,
+    required double angle,
+    required Color color,
+  }) {
+    final conePaint = Paint()..color = color;
+    final stripePaint = Paint()..color = Colors.white.withOpacity(0.72);
+
+    canvas.save();
+    canvas.translate(origin.dx, origin.dy);
+    canvas.rotate(angle);
+
+    final conePath = Path()
+      ..moveTo(-12, -10)
+      ..lineTo(14, 0)
+      ..lineTo(-12, 10)
+      ..close();
+    canvas.drawPath(conePath, conePaint);
+    canvas.drawLine(
+      const Offset(-6, -7),
+      const Offset(7, -0.6),
+      stripePaint..strokeWidth = 2,
+    );
+    canvas.drawLine(
+      const Offset(-7, 0),
+      const Offset(6, 6.5),
+      stripePaint..strokeWidth = 2,
+    );
+    canvas.restore();
+  }
+
+  void _drawConfettiShape(
+    Canvas canvas, {
+    required _ConfettiPiece piece,
+    required Color color,
+  }) {
+    final paint = Paint()..color = color;
+    final shadowPaint = Paint()..color = const Color(0x12000000);
+    final highlight = Paint()..color = Colors.white.withOpacity(0.24);
+
+    switch (piece.shapeStyle % 6) {
+      case 0:
+        final rect = RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset.zero,
+            width: piece.size * 1.45,
+            height: piece.size * 0.72,
+          ),
+          Radius.circular(piece.size * 0.18),
+        );
+        canvas.drawRRect(rect.shift(const Offset(1.2, 1.6)), shadowPaint);
+        canvas.drawRRect(rect, paint);
+        break;
+      case 1:
+        canvas.drawCircle(
+          const Offset(1.2, 1.6),
+          piece.size * 0.42,
+          shadowPaint,
+        );
+        canvas.drawCircle(Offset.zero, piece.size * 0.42, paint);
+        break;
+      case 2:
+        final triangle = Path()
+          ..moveTo(0, -piece.size * 0.52)
+          ..lineTo(piece.size * 0.54, piece.size * 0.46)
+          ..lineTo(-piece.size * 0.54, piece.size * 0.46)
+          ..close();
+        canvas.drawPath(triangle.shift(const Offset(1.1, 1.8)), shadowPaint);
+        canvas.drawPath(triangle, paint);
+        break;
+      case 3:
+        final streamPath = Path()
+          ..moveTo(-piece.size * 0.6, -piece.size * 0.18)
+          ..quadraticBezierTo(
+            -piece.size * 0.12,
+            -piece.size * 0.72,
+            piece.size * 0.18,
+            -piece.size * 0.1,
+          )
+          ..quadraticBezierTo(
+            piece.size * 0.56,
+            piece.size * 0.48,
+            piece.size * 0.1,
+            piece.size * 0.64,
+          );
+        canvas.drawPath(
+          streamPath.shift(const Offset(1.2, 1.8)),
+          shadowPaint..strokeWidth = piece.size * 0.22..style = PaintingStyle.stroke,
+        );
+        canvas.drawPath(
+          streamPath,
+          paint..strokeWidth = piece.size * 0.22..style = PaintingStyle.stroke,
+        );
+        break;
+      case 4:
+        final diamond = Path()
+          ..moveTo(0, -piece.size * 0.56)
+          ..lineTo(piece.size * 0.54, 0)
+          ..lineTo(0, piece.size * 0.56)
+          ..lineTo(-piece.size * 0.54, 0)
+          ..close();
+        canvas.drawPath(diamond.shift(const Offset(1.2, 1.8)), shadowPaint);
+        canvas.drawPath(diamond, paint);
+        break;
+      default:
+        final rect = RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset.zero,
+            width: piece.size * 0.92,
+            height: piece.size * 1.38,
+          ),
+          Radius.circular(piece.size * 0.22),
+        );
+        canvas.drawRRect(rect.shift(const Offset(1.1, 1.5)), shadowPaint);
+        canvas.drawRRect(rect, paint);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(
+              center: Offset(-piece.size * 0.1, -piece.size * 0.16),
+              width: piece.size * 0.25,
+              height: piece.size * 0.62,
+            ),
+            Radius.circular(piece.size * 0.18),
+          ),
+          highlight,
+        );
+        break;
+    }
+  }
+
   @override
-  bool shouldRepaint(covariant _PaperRainPainter oldDelegate) {
+  bool shouldRepaint(covariant _PartyPopperPainter oldDelegate) {
     return oldDelegate.progress != progress ||
-        oldDelegate.papers != papers ||
-        oldDelegate.palette != palette;
+        oldDelegate.pieces != pieces ||
+        oldDelegate.palette != palette ||
+        oldDelegate.accentColor != accentColor;
   }
 }
 
@@ -2945,6 +3619,17 @@ class _ShareAction {
 
 String _digitsOnly(String value) {
   return value.replaceAll(RegExp(r'[^0-9]'), '');
+}
+
+String _classicActionLabel(_ShareAction action) {
+  final label = action.label.trim();
+  if (label.toLowerCase().startsWith('call')) {
+    return label == 'Call 2' ? 'Number 2' : 'Number';
+  }
+  if (label.toLowerCase().startsWith('whatsapp')) {
+    return label == 'WhatsApp 2' ? 'WhatsApp 2' : 'WhatsApp';
+  }
+  return label;
 }
 
 String _companyRoleLine(UserModel user) {

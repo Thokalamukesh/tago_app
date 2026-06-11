@@ -17,8 +17,9 @@ class ReferenceQrWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    const qrColor = Color(0xFF3144A7);
     final cardSize = size * 0.9;
-    final qrSize = cardSize * 0.74;
+    final qrSize = cardSize * 0.86;
     final radius = BorderRadius.circular(size * 0.14);
 
     return SizedBox(
@@ -31,11 +32,20 @@ class ReferenceQrWidget extends StatelessWidget {
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: radius,
+            border: Border.all(
+              color: const Color(0xFFE0E6F7),
+              width: size * 0.018,
+            ),
             boxShadow: const [
               BoxShadow(
-                color: Color(0x120F173A),
-                blurRadius: 26,
-                offset: Offset(0, 14),
+                color: Color(0x1A0F173A),
+                blurRadius: 30,
+                offset: Offset(0, 18),
+              ),
+              BoxShadow(
+                color: Color(0x0D3144A7),
+                blurRadius: 10,
+                offset: Offset(0, 2),
               ),
             ],
           ),
@@ -55,14 +65,14 @@ class ReferenceQrWidget extends StatelessWidget {
                     size: qrSize,
                     padding: EdgeInsets.zero,
                     backgroundColor: Colors.white,
-                    errorCorrectionLevel: QrErrorCorrectLevel.H,
+                    errorCorrectionLevel: QrErrorCorrectLevel.M,
                     eyeStyle: const QrEyeStyle(
-                      eyeShape: QrEyeShape.square,
-                      color: Colors.black,
+                      eyeShape: QrEyeShape.circle,
+                      color: qrColor,
                     ),
                     dataModuleStyle: const QrDataModuleStyle(
-                      dataModuleShape: QrDataModuleShape.square,
-                      color: Colors.black,
+                      dataModuleShape: QrDataModuleShape.circle,
+                      color: qrColor,
                     ),
                   ),
                 ),

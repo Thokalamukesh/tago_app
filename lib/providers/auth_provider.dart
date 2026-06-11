@@ -42,6 +42,23 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  Future<bool> signup({required String email, required String password}) async {
+    _setLoading(true);
+    _errorMessage = null;
+
+    try {
+      _currentUser = await _repository.signUp(email: email, password: password);
+      _otpRequested = false;
+      _magicLinkSent = false;
+      return true;
+    } catch (error) {
+      _errorMessage = _formatError(error);
+      return false;
+    } finally {
+      _setLoading(false);
+    }
+  }
+
   // ================= GOOGLE LOGIN =================
   Future<bool> loginWithGoogle() async {
     _setLoading(true);

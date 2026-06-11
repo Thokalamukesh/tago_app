@@ -71,8 +71,13 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
       appBar: AppBar(title: const Text('QR Scanner')),
       body: LayoutBuilder(
         builder: (context, constraints) {
-          final width = constraints.maxWidth * 0.86;
-          final height = constraints.maxHeight * 0.28;
+          final scanSize = [
+            constraints.maxWidth * 0.76,
+            constraints.maxHeight * 0.52,
+            320.0,
+          ].reduce((value, element) => value < element ? value : element);
+          final width = scanSize;
+          final height = scanSize;
           final left = (constraints.maxWidth - width) / 2;
           final top = (constraints.maxHeight - height) / 2;
           final scanRect = Rect.fromLTWH(left, top, width, height);
@@ -88,19 +93,110 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
                   _handleScan(code);
                 },
               ),
-              Container(color: Colors.black.withOpacity(0.24)),
+              CustomPaint(
+                painter: _ScannerMaskPainter(scanRect: scanRect),
+              ),
               Positioned.fromRect(
                 rect: scanRect,
-                child: Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: Colors.white, width: 2),
-                  ),
-                ),
+                child: const _ScannerFrame(),
               ),
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+class _ScannerMaskPainter extends CustomPainter {
+  const _ScannerMaskPainter({required this.scanRect});
+
+  final Rect scanRect;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final screen = Offset.zero & size;
+    final cutout = RRect.fromRectAndRadius(scanRect, const Radius.circular(28));
+    final path = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(screen)
+      ..addRRect(cutout);
+
+    canvas.drawPath(path, Paint()..color = Colors.black.withOpacity(0.46));
+  }
+
+  @override
+  bool shouldRepaint(covariant _ScannerMaskPainter oldDelegate) {
+    return oldDelegate.scanRect != scanRect;
+  }
+}
+
+class _ScannerFrame extends StatelessWidget {
+  const _ScannerFrame();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Stack(
+      children: [
+        Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.all(Radius.circular(28)),
+              border: Border.fromBorderSide(
+                BorderSide(color: Color(0x66FFFFFF), width: 1.2),
+              ),
+            ),
+          ),
+        ),
+        _ScannerCorner(alignment: Alignment.topLeft),
+        _ScannerCorner(alignment: Alignment.topRight),
+        _ScannerCorner(alignment: Alignment.bottomLeft),
+        _ScannerCorner(alignment: Alignment.bottomRight),
+      ],
+    );
+  }
+}
+
+class _ScannerCorner extends StatelessWidget {
+  const _ScannerCorner({required this.alignment});
+
+  final Alignment alignment;
+
+  @override
+  Widget build(BuildContext context) {
+    final isTop = alignment.y < 0;
+    final isLeft = alignment.x < 0;
+
+    return Align(
+      alignment: alignment,
+      child: Container(
+        width: 54,
+        height: 54,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.only(
+            topLeft: isTop && isLeft ? const Radius.circular(28) : Radius.zero,
+            topRight:
+                isTop && !isLeft ? const Radius.circular(28) : Radius.zero,
+            bottomLeft:
+                !isTop && isLeft ? const Radius.circular(28) : Radius.zero,
+            bottomRight:
+                !isTop && !isLeft ? const Radius.circular(28) : Radius.zero,
+          ),
+          border: Border(
+            top: isTop
+                ? const BorderSide(color: Color(0xFF78A4FF), width: 5)
+                : BorderSide.none,
+            left: isLeft
+                ? const BorderSide(color: Color(0xFF78A4FF), width: 5)
+                : BorderSide.none,
+            right: !isLeft
+                ? const BorderSide(color: Color(0xFF78A4FF), width: 5)
+                : BorderSide.none,
+            bottom: !isTop
+                ? const BorderSide(color: Color(0xFF78A4FF), width: 5)
+                : BorderSide.none,
+          ),
+        ),
       ),
     );
   }

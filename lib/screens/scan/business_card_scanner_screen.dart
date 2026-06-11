@@ -840,6 +840,7 @@ class _BusinessCardScannerScreenState extends State<BusinessCardScannerScreen> {
       body: Stack(
         children: [
           SafeArea(
+            bottom: false,
             child: Column(
               children: <Widget>[
                 Expanded(
@@ -1219,16 +1220,17 @@ class _BusinessCardScannerScreenState extends State<BusinessCardScannerScreen> {
                     ),
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
+                DecoratedBox(
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: <Color>[Color(0xFF2E3EF7), Color(0xFF3E45F6)],
+                    ),
+                  ),
                   child: SizedBox(
                     width: double.infinity,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(999),
-                        gradient: const LinearGradient(
-                          colors: <Color>[Color(0xFF2E3EF7), Color(0xFF3E45F6)],
-                        ),
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        bottom: MediaQuery.paddingOf(context).bottom,
                       ),
                       child: ElevatedButton(
                         onPressed: _isLoading ? null : _saveContact,
@@ -1238,9 +1240,7 @@ class _BusinessCardScannerScreenState extends State<BusinessCardScannerScreen> {
                           shadowColor: Colors.transparent,
                           disabledBackgroundColor: Colors.transparent,
                           padding: const EdgeInsets.symmetric(vertical: 18),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(999),
-                          ),
+                          shape: const RoundedRectangleBorder(),
                         ),
                         child: Text(
                           _isLoading ? 'Saving...' : 'Done',

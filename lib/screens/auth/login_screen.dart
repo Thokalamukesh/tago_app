@@ -18,12 +18,17 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _phoneController = TextEditingController(text: '+91 ');
   final _otpController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
   final _phoneFocusNode = FocusNode();
   final _otpFocusNode = FocusNode();
+  final _emailFocusNode = FocusNode();
+  final _passwordFocusNode = FocusNode();
 
   Timer? _resendTimer;
   int _resendSeconds = 0;
   bool _appleAvailable = false;
+  bool _emailSignupMode = false;
 
   @override
   void initState() {
@@ -36,8 +41,12 @@ class _LoginScreenState extends State<LoginScreen> {
     _resendTimer?.cancel();
     _phoneController.dispose();
     _otpController.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
     _phoneFocusNode.dispose();
     _otpFocusNode.dispose();
+    _emailFocusNode.dispose();
+    _passwordFocusNode.dispose();
     super.dispose();
   }
 
@@ -182,6 +191,47 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  bool _isEmailValid(String email) {
+    return RegExp(r'^[\w\-.]+@([\w-]+\.)+[\w-]{2,}$').hasMatch(email);
+  }
+
+  Future<void> _submitEmailAuth() async {
+    final email = _emailController.text.trim().toLowerCase();
+    final password = _passwordController.text;
+
+    if (!_isEmailValid(email)) {
+      _showSnack('Enter a valid email address.');
+      _emailFocusNode.requestFocus();
+      return;
+    }
+    if (password.length < 6) {
+      _showSnack('Password must be at least 6 characters.');
+      _passwordFocusNode.requestFocus();
+      return;
+    }
+
+    final auth = context.read<AuthProvider>();
+    final success = _emailSignupMode
+        ? await auth.signup(email: email, password: password)
+        : await auth.login(email: email, password: password);
+    if (!mounted) {
+      return;
+    }
+
+    if (!success) {
+      _showSnack(
+        auth.errorMessage ??
+            (_emailSignupMode
+                ? 'Unable to create account.'
+                : 'Email sign-in failed.'),
+      );
+    }
+  }
+
+  void _toggleEmailMode() {
+    setState(() => _emailSignupMode = !_emailSignupMode);
+  }
+
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
@@ -246,6 +296,17 @@ class _LoginScreenState extends State<LoginScreen> {
                     onVerifyOtp: _verifyOtp,
                     onResendOtp: _resendOtp,
                     onChangeNumber: _changeMobileNumber,
+                  ),
+                  const SizedBox(height: 16),
+                  _EmailAuthCard(
+                    emailController: _emailController,
+                    passwordController: _passwordController,
+                    emailFocusNode: _emailFocusNode,
+                    passwordFocusNode: _passwordFocusNode,
+                    isLoading: auth.isLoading,
+                    isSignupMode: _emailSignupMode,
+                    onSubmit: _submitEmailAuth,
+                    onToggleMode: _toggleEmailMode,
                   ),
                   const SizedBox(height: 22),
                   Row(
@@ -434,6 +495,86 @@ class _PhoneAuthCard extends StatelessWidget {
   }
 }
 
+class _EmailAuthCard extends StatelessWidget {
+  const _EmailAuthCard({
+    required this.emailController,
+    required this.passwordController,
+    required this.emailFocusNode,
+    required this.passwordFocusNode,
+    required this.isLoading,
+    required this.isSignupMode,
+    required this.onSubmit,
+    required this.onToggleMode,
+  });
+
+  final TextEditingController emailController;
+  final TextEditingController passwordController;
+  final FocusNode emailFocusNode;
+  final FocusNode passwordFocusNode;
+  final bool isLoading;
+  final bool isSignupMode;
+  final VoidCallback onSubmit;
+  final VoidCallback onToggleMode;
+
+  @override
+  Widget build(BuildContext context) {
+    return _AuthCard(
+      title: isSignupMode ? 'Create account with email' : 'Sign in with email',
+      subtitle: isSignupMode
+          ? 'Use email if OTP is not available on your device.'
+          : 'Already have an email account? Continue here.',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _AuthField(
+            controller: emailController,
+            focusNode: emailFocusNode,
+            hint: 'you@example.com',
+            icon: Icons.email_rounded,
+            keyboardType: TextInputType.emailAddress,
+            textInputAction: TextInputAction.next,
+          ),
+          const SizedBox(height: 14),
+          _AuthField(
+            controller: passwordController,
+            focusNode: passwordFocusNode,
+            hint: 'Password',
+            icon: Icons.lock_outline_rounded,
+            obscureText: true,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => isLoading ? null : onSubmit(),
+          ),
+          const SizedBox(height: 18),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: isLoading ? null : onSubmit,
+              child: isLoading
+                  ? const AiSparkLoading(
+                      compact: true,
+                      color: Colors.white,
+                      size: 18,
+                    )
+                  : Text(isSignupMode ? 'Create Account' : 'Sign In'),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Center(
+            child: TextButton(
+              onPressed: isLoading ? null : onToggleMode,
+              child: Text(
+                isSignupMode
+                    ? 'Already have an account? Sign in'
+                    : 'New here? Create email account',
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _AuthCard extends StatelessWidget {
   const _AuthCard({
     required this.title,
@@ -517,6 +658,9 @@ class _AuthField extends StatelessWidget {
     this.keyboardType,
     this.readOnly = false,
     this.autofocus = false,
+    this.obscureText = false,
+    this.textInputAction,
+    this.onSubmitted,
   });
 
   final TextEditingController controller;
@@ -526,6 +670,9 @@ class _AuthField extends StatelessWidget {
   final TextInputType? keyboardType;
   final bool readOnly;
   final bool autofocus;
+  final bool obscureText;
+  final TextInputAction? textInputAction;
+  final ValueChanged<String>? onSubmitted;
 
   @override
   Widget build(BuildContext context) {
@@ -535,6 +682,9 @@ class _AuthField extends StatelessWidget {
       autofocus: autofocus,
       keyboardType: keyboardType,
       readOnly: readOnly,
+      obscureText: obscureText,
+      textInputAction: textInputAction,
+      onSubmitted: onSubmitted,
       style: const TextStyle(color: Colors.white, fontSize: 16),
       decoration: InputDecoration(
         hintText: hint,

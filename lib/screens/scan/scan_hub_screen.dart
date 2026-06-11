@@ -3,19 +3,21 @@ import 'dart:math' as math;
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/ocr_contact_data.dart';
+import '../../providers/contact_provider.dart';
 import '../../services/ocr_service.dart';
 import '../../utils/app_theme.dart';
 import '../../widgets/ai_spark_loading.dart';
 import 'business_card_scanner_screen.dart';
-import 'qr_scanner_screen.dart';
+import 'scanned_web_details_screen.dart';
 import '../contacts/contact_detail_screen.dart';
 
 enum _ScanMode {
   paperCard('Paper Card'),
-  badge('Badge'),
+  badge('Event Badge'),
   qrCode('QR Code');
 
   const _ScanMode(this.label);
@@ -47,12 +49,14 @@ class ScanHubScreen extends StatefulWidget {
 class _ScanHubScreenState extends State<ScanHubScreen>
     with WidgetsBindingObserver {
   final ImagePicker _picker = ImagePicker();
+  final MobileScannerController _qrController = MobileScannerController();
   CameraController? _cameraController;
   List<CameraDescription> _cameras = const <CameraDescription>[];
   _ScanMode _mode = _ScanMode.paperCard;
   bool _isReady = false;
   _BusyStage? _busyStage;
   bool _flashOn = false;
+  bool _qrHandled = false;
 
   bool get _isBusy => _busyStage != null;
 
@@ -75,6 +79,7 @@ class _ScanHubScreenState extends State<ScanHubScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _cameraController?.dispose();
+    _qrController.dispose();
     super.dispose();
   }
 
@@ -82,9 +87,9 @@ class _ScanHubScreenState extends State<ScanHubScreen>
   void didUpdateWidget(covariant ScanHubScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.isActive && !oldWidget.isActive) {
-      _setupCamera();
+      _resumeActiveScanner();
     } else if (!widget.isActive && oldWidget.isActive) {
-      _disposeCamera();
+      _pauseActiveScanner();
     }
   }
 
@@ -94,11 +99,30 @@ class _ScanHubScreenState extends State<ScanHubScreen>
       return;
     }
     if (state == AppLifecycleState.resumed) {
-      _setupCamera();
+      _resumeActiveScanner();
     } else if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused) {
-      _disposeCamera();
+      _pauseActiveScanner();
     }
+  }
+
+  Future<void> _resumeActiveScanner() async {
+    if (_mode == _ScanMode.qrCode) {
+      _qrHandled = false;
+      await _startQrController();
+      return;
+    }
+
+    await _setupCamera();
+  }
+
+  Future<void> _pauseActiveScanner() async {
+    if (_mode == _ScanMode.qrCode) {
+      await _stopQrController();
+      return;
+    }
+
+    await _disposeCamera();
   }
 
   Future<void> _disposeCamera() async {
@@ -113,7 +137,7 @@ class _ScanHubScreenState extends State<ScanHubScreen>
   }
 
   Future<void> _setupCamera() async {
-    if (!widget.isActive) {
+    if (!widget.isActive || _mode == _ScanMode.qrCode) {
       return;
     }
 
@@ -187,14 +211,122 @@ class _ScanHubScreenState extends State<ScanHubScreen>
     Navigator.of(context).pop(result);
   }
 
-  Future<void> _openQrScanner() async {
-    final result = await Navigator.of(context).push<String>(
-      MaterialPageRoute<String>(builder: (_) => const QrScannerScreen()),
+  Future<void> _restartQrScanner() async {
+    if (_isBusy) {
+      return;
+    }
+
+    if (_mode != _ScanMode.qrCode) {
+      await _changeMode(_ScanMode.qrCode);
+      return;
+    }
+
+    _qrHandled = false;
+    await _startQrController();
+  }
+
+  Future<void> _startQrController() async {
+    try {
+      await _qrController.start();
+    } catch (_) {
+      // MobileScanner can already be running when it is mounted.
+    }
+  }
+
+  Future<void> _stopQrController() async {
+    try {
+      await _qrController.stop();
+    } catch (_) {
+      // The QR controller may not have started yet.
+    }
+  }
+
+  Future<void> _handleQrScan(String? rawValue) async {
+    if (_qrHandled || rawValue == null || rawValue.trim().isEmpty) {
+      return;
+    }
+
+    _qrHandled = true;
+    final trimmedValue = rawValue.trim();
+    final contactProvider = context.read<ContactProvider>();
+    final contact = await contactProvider.addFromQrPayload(trimmedValue);
+
+    if (!mounted) {
+      return;
+    }
+
+    if (contact != null) {
+      await _stopQrController();
+      await _openResult(contact.id);
+      return;
+    }
+
+    if (_looksLikeWebLink(trimmedValue)) {
+      await _stopQrController();
+      if (!mounted) {
+        return;
+      }
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ScannedWebDetailsScreen(rawValue: trimmedValue),
+        ),
+      );
+      if (mounted && _mode == _ScanMode.qrCode && widget.isActive) {
+        _qrHandled = false;
+        await _startQrController();
+      }
+      return;
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          contactProvider.errorMessage ??
+              'This QR code is not supported or is invalid.',
+        ),
+      ),
     );
-    await _openResult(result);
+    _qrHandled = false;
+  }
+
+  Future<void> _changeMode(_ScanMode mode) async {
+    if (_isBusy) {
+      return;
+    }
+
+    if (mode == _mode) {
+      if (mode == _ScanMode.qrCode) {
+        await _restartQrScanner();
+      }
+      return;
+    }
+
+    final previousMode = _mode;
+    setState(() => _mode = mode);
+    if (mode == _ScanMode.qrCode) {
+      await _disposeCamera();
+      _qrHandled = false;
+      await _startQrController();
+      return;
+    }
+
+    if (previousMode == _ScanMode.qrCode) {
+      await _stopQrController();
+      _qrHandled = false;
+    }
+    await _setupCamera();
   }
 
   Future<void> _toggleFlash() async {
+    if (_mode == _ScanMode.qrCode) {
+      final next = !_flashOn;
+      await _qrController.toggleTorch();
+      if (mounted) {
+        setState(() => _flashOn = next);
+      }
+      return;
+    }
+
     final controller = _cameraController;
     if (controller == null || !controller.value.isInitialized) {
       return;
@@ -213,7 +345,6 @@ class _ScanHubScreenState extends State<ScanHubScreen>
     }
 
     if (_mode == _ScanMode.qrCode) {
-      await _openQrScanner();
       return;
     }
 
@@ -240,7 +371,7 @@ class _ScanHubScreenState extends State<ScanHubScreen>
     }
 
     if (_mode == _ScanMode.qrCode) {
-      await _openQrScanner();
+      await _restartQrScanner();
       return;
     }
 
@@ -358,13 +489,7 @@ class _ScanHubScreenState extends State<ScanHubScreen>
         _ScanMode.paperCard =>
           'Center the business card and capture it clearly',
         _ScanMode.badge => 'Focus on the attendee badge text and scan it',
-        _ScanMode.qrCode => 'Open the QR scanner and bring the code into view',
-      };
-
-  String get _hint => switch (_mode) {
-        _ScanMode.paperCard => 'Best for printed business cards',
-        _ScanMode.badge => 'Useful for name badges and simple contact cards',
-        _ScanMode.qrCode => 'Jump straight into the live QR scanner',
+        _ScanMode.qrCode => 'Bring the QR code into the frame',
       };
 
   @override
@@ -389,6 +514,7 @@ class _ScanHubScreenState extends State<ScanHubScreen>
             ),
           ),
           SafeArea(
+            bottom: false,
             child: Column(
               children: [
                 Padding(
@@ -399,21 +525,20 @@ class _ScanHubScreenState extends State<ScanHubScreen>
                         () => Navigator.of(context).maybePop(),
                   ),
                 ),
-                Expanded(child: _FocusStage(mode: _mode)),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-                  child: _BottomPanel(
+                Expanded(
+                  child: _FocusStage(
                     mode: _mode,
-                    hint: _hint,
-                    flashOn: _flashOn,
-                    isBusy: _isBusy,
-                    onPickGallery: _pickFromGallery,
-                    onCapture: _capturePrimaryAction,
-                    onToggleFlash: _toggleFlash,
-                    onModeChanged: (_ScanMode mode) {
-                      setState(() => _mode = mode);
-                    },
+                    onQrTap: _restartQrScanner,
                   ),
+                ),
+                _BottomPanel(
+                  mode: _mode,
+                  flashOn: _flashOn,
+                  isBusy: _isBusy,
+                  onPickGallery: _pickFromGallery,
+                  onCapture: _capturePrimaryAction,
+                  onToggleFlash: _toggleFlash,
+                  onModeChanged: _changeMode,
                 ),
               ],
             ),
@@ -434,6 +559,7 @@ class _ScanHubScreenState extends State<ScanHubScreen>
                       borderRadius: BorderRadius.circular(28),
                       border: Border.all(color: AppTheme.outline(context)),
                     ),
+                    alignment: Alignment.center,
                     child: AiSparkLoading(
                       label: _busyLabel,
                       size: 28,
@@ -449,6 +575,16 @@ class _ScanHubScreenState extends State<ScanHubScreen>
   }
 
   Widget _buildPreview() {
+    if (_mode == _ScanMode.qrCode) {
+      return MobileScanner(
+        controller: _qrController,
+        onDetect: (capture) {
+          final code = capture.barcodes.firstOrNull?.rawValue;
+          _handleQrScan(code);
+        },
+      );
+    }
+
     final controller = _cameraController;
     if (!_isReady || controller == null || !controller.value.isInitialized) {
       return Container(
@@ -461,14 +597,6 @@ class _ScanHubScreenState extends State<ScanHubScreen>
             ],
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-          ),
-        ),
-        child: const Center(
-          child: AiSparkLoading(
-            label: 'Starting AI camera',
-            color: Colors.white,
-            size: 24,
-            variant: AiSparkLoadingVariant.gemini,
           ),
         ),
       );
@@ -542,9 +670,13 @@ class _TopInstructionBar extends StatelessWidget {
 }
 
 class _FocusStage extends StatelessWidget {
-  const _FocusStage({required this.mode});
+  const _FocusStage({
+    required this.mode,
+    required this.onQrTap,
+  });
 
   final _ScanMode mode;
+  final VoidCallback onQrTap;
 
   @override
   Widget build(BuildContext context) {
@@ -609,7 +741,10 @@ class _FocusStage extends StatelessWidget {
               top: top,
               width: frameWidth,
               height: frameHeight,
-              child: _FocusFrame(mode: mode),
+              child: _FocusFrame(
+                mode: mode,
+                onTap: mode == _ScanMode.qrCode ? onQrTap : null,
+              ),
             ),
           ],
         );
@@ -640,9 +775,13 @@ class _MaskSegment extends StatelessWidget {
 }
 
 class _FocusFrame extends StatefulWidget {
-  const _FocusFrame({required this.mode});
+  const _FocusFrame({
+    required this.mode,
+    this.onTap,
+  });
 
   final _ScanMode mode;
+  final VoidCallback? onTap;
 
   @override
   State<_FocusFrame> createState() => _FocusFrameState();
@@ -675,7 +814,8 @@ class _FocusFrameState extends State<_FocusFrame>
       _ScanMode.qrCode => 26.0,
     };
 
-    return Stack(
+    final child = Stack(
+      alignment: Alignment.center,
       children: [
         Positioned.fill(
           child: ClipRRect(
@@ -683,15 +823,16 @@ class _FocusFrameState extends State<_FocusFrame>
             child: DecoratedBox(
               decoration: BoxDecoration(
                 border: Border.all(
-                  color: Colors.white.withOpacity(0.12),
+                  color: Colors.white.withOpacity(0.16),
+                  width: 1.2,
                 ),
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [
-                    Colors.white.withOpacity(0.04),
+                    Colors.white.withOpacity(0.06),
                     Colors.transparent,
-                    const Color(0xFF3B5BFF).withOpacity(0.07),
+                    const Color(0xFF3B5BFF).withOpacity(0.09),
                   ],
                 ),
               ),
@@ -729,11 +870,45 @@ class _FocusFrameState extends State<_FocusFrame>
             ),
           ),
         ),
+        if (widget.mode != _ScanMode.qrCode) const _CenteredAiFrameIcon(),
         _Corner(alignment: Alignment.topLeft, radius: radius),
         _Corner(alignment: Alignment.topRight, radius: radius),
         _Corner(alignment: Alignment.bottomLeft, radius: radius),
         _Corner(alignment: Alignment.bottomRight, radius: radius),
       ],
+    );
+
+    if (widget.onTap == null) {
+      return child;
+    }
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: widget.onTap,
+        borderRadius: BorderRadius.circular(radius),
+        child: child,
+      ),
+    );
+  }
+}
+
+class _CenteredAiFrameIcon extends StatelessWidget {
+  const _CenteredAiFrameIcon();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Positioned.fill(
+      child: Center(
+        child: SizedBox.square(
+          dimension: 72,
+          child: Icon(
+            Icons.auto_awesome_rounded,
+            color: Colors.white,
+            size: 34,
+          ),
+        ),
+      ),
     );
   }
 }
@@ -790,7 +965,6 @@ class _Corner extends StatelessWidget {
 class _BottomPanel extends StatelessWidget {
   const _BottomPanel({
     required this.mode,
-    required this.hint,
     required this.flashOn,
     required this.isBusy,
     required this.onPickGallery,
@@ -800,7 +974,6 @@ class _BottomPanel extends StatelessWidget {
   });
 
   final _ScanMode mode;
-  final String hint;
   final bool flashOn;
   final bool isBusy;
   final VoidCallback onPickGallery;
@@ -810,48 +983,62 @@ class _BottomPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final sidePadding = screenWidth < 360
+        ? 18.0
+        : screenWidth < 400
+            ? 24.0
+            : 32.0;
+
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 18),
+      width: double.infinity,
+      padding: EdgeInsets.fromLTRB(
+        sidePadding,
+        28,
+        sidePadding,
+        18 + bottomInset,
+      ),
       decoration: BoxDecoration(
-        color: AppTheme.panel(context).withOpacity(0.96),
-        borderRadius: BorderRadius.circular(30),
-        border: Border.all(color: AppTheme.outline(context)),
+        color: AppTheme.panel(context).withOpacity(0.98),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(34)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.08),
+            blurRadius: 22,
+            offset: const Offset(0, -8),
+          ),
+        ],
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           LayoutBuilder(
             builder: (context, constraints) {
-              const spacing = 8.0;
+              final spacing = constraints.maxWidth < 300 ? 10.0 : 14.0;
+              final tileHeight = constraints.maxWidth < 300 ? 98.0 : 106.0;
               final itemWidth = (constraints.maxWidth - (spacing * 2)) / 3;
-              return Wrap(
-                spacing: spacing,
-                runSpacing: spacing,
-                children: _ScanMode.values
-                    .map(
-                      (item) => SizedBox(
-                        width: itemWidth,
-                        child: _ModePill(
-                          label: item.label,
-                          isSelected: item == mode,
-                          onTap: () => onModeChanged(item),
-                        ),
+              return Row(
+                children: _ScanMode.values.map((item) {
+                  return Padding(
+                    padding: EdgeInsets.only(
+                      right: item == _ScanMode.values.last ? 0 : spacing,
+                    ),
+                    child: SizedBox(
+                      width: itemWidth,
+                      height: tileHeight,
+                      child: _ModeTile(
+                        mode: item,
+                        isSelected: item == mode,
+                        onTap: () => onModeChanged(item),
                       ),
-                    )
-                    .toList(),
+                    ),
+                  );
+                }).toList(),
               );
             },
           ),
-          const SizedBox(height: 14),
-          Text(
-            hint,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: AppTheme.textSoft(context),
-            ),
-          ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 24),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
@@ -862,8 +1049,8 @@ class _BottomPanel extends StatelessWidget {
               GestureDetector(
                 onTap: isBusy ? null : onCapture,
                 child: Container(
-                  width: 74,
-                  height: 74,
+                  width: 82,
+                  height: 82,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: AppTheme.primary,
@@ -880,13 +1067,14 @@ class _BottomPanel extends StatelessWidget {
                         ? Icons.qr_code_scanner_rounded
                         : Icons.camera_alt_rounded,
                     color: Colors.white,
-                    size: 34,
+                    size: 38,
                   ),
                 ),
               ),
               _ActionCircle(
-                icon:
-                    flashOn ? Icons.flash_on_rounded : Icons.flash_off_rounded,
+                icon: flashOn
+                    ? Icons.flashlight_on_rounded
+                    : Icons.flashlight_off_rounded,
                 onTap: onToggleFlash,
               ),
             ],
@@ -897,48 +1085,244 @@ class _BottomPanel extends StatelessWidget {
   }
 }
 
-class _ModePill extends StatelessWidget {
-  const _ModePill({
-    required this.label,
+class _ModeTile extends StatelessWidget {
+  const _ModeTile({
+    required this.mode,
     required this.isSelected,
     required this.onTap,
   });
 
-  final String label;
+  final _ScanMode mode;
   final bool isSelected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? AppTheme.primary.withOpacity(0.12)
-              : AppTheme.elevatedSurface(context),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth < 92;
+        final iconSize = compact ? 28.0 : 34.0;
+        final labelFontSize = constraints.maxWidth < 82
+            ? 12.0
+            : compact
+                ? 13.0
+                : 15.0;
+        final verticalPadding = compact ? 10.0 : 14.0;
+
+        return InkWell(
+          onTap: onTap,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: isSelected
-                ? AppTheme.primary.withOpacity(0.38)
-                : AppTheme.outline(context),
+          child: Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: 8,
+              vertical: verticalPadding,
+            ),
+            decoration: BoxDecoration(
+              color: isSelected
+                  ? AppTheme.primary.withOpacity(0.10)
+                  : AppTheme.elevatedSurface(context),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color:
+                    isSelected ? AppTheme.primary : AppTheme.outline(context),
+                width: isSelected ? 2.4 : 1.6,
+              ),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                _ScanModeIcon(
+                  mode: mode,
+                  size: iconSize,
+                  color: isSelected
+                      ? AppTheme.primary
+                      : AppTheme.textStrong(context),
+                ),
+                SizedBox(height: compact ? 8 : 10),
+                Flexible(
+                  child: LayoutBuilder(
+                    builder: (context, labelConstraints) {
+                      return FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.center,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: labelConstraints.maxWidth,
+                          ),
+                          child: Text(
+                            mode.label,
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: labelFontSize,
+                              fontWeight: FontWeight.w700,
+                              color: isSelected
+                                  ? AppTheme.primary
+                                  : AppTheme.textStrong(context),
+                              height: 1.1,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-        child: Text(
-          label,
-          textAlign: TextAlign.center,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            color: isSelected ? AppTheme.primary : AppTheme.textSoft(context),
-          ),
-        ),
+        );
+      },
+    );
+  }
+}
+
+class _ScanModeIcon extends StatelessWidget {
+  const _ScanModeIcon({
+    required this.mode,
+    required this.size,
+    required this.color,
+  });
+
+  final _ScanMode mode;
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    if (mode == _ScanMode.qrCode) {
+      return Icon(Icons.qr_code_scanner_rounded, size: size, color: color);
+    }
+
+    return SizedBox.square(
+      dimension: size,
+      child: CustomPaint(
+        painter: switch (mode) {
+          _ScanMode.paperCard => _PaperCardIconPainter(color),
+          _ScanMode.badge => _EventBadgeIconPainter(color),
+          _ScanMode.qrCode => throw StateError('QR icon uses Material icon.'),
+        },
       ),
     );
+  }
+}
+
+class _PaperCardIconPainter extends CustomPainter {
+  const _PaperCardIconPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = size.width * 0.075
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final card = RRect.fromRectAndRadius(
+      Rect.fromLTWH(
+        size.width * 0.08,
+        size.height * 0.18,
+        size.width * 0.84,
+        size.height * 0.64,
+      ),
+      Radius.circular(size.width * 0.08),
+    );
+    canvas.drawRRect(card, stroke);
+
+    final detailBox = RRect.fromRectAndRadius(
+      Rect.fromLTWH(
+        size.width * 0.66,
+        size.height * 0.28,
+        size.width * 0.16,
+        size.height * 0.20,
+      ),
+      Radius.circular(size.width * 0.025),
+    );
+    canvas.drawRRect(detailBox, stroke);
+
+    canvas.drawLine(
+      Offset(size.width * 0.20, size.height * 0.53),
+      Offset(size.width * 0.49, size.height * 0.53),
+      stroke,
+    );
+    canvas.drawLine(
+      Offset(size.width * 0.20, size.height * 0.66),
+      Offset(size.width * 0.40, size.height * 0.66),
+      stroke,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _PaperCardIconPainter oldDelegate) {
+    return oldDelegate.color != color;
+  }
+}
+
+class _EventBadgeIconPainter extends CustomPainter {
+  const _EventBadgeIconPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = size.width * 0.07
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final centerX = size.width / 2;
+    canvas.drawLine(
+      Offset(size.width * 0.36, size.height * 0.03),
+      Offset(centerX, size.height * 0.25),
+      stroke,
+    );
+    canvas.drawLine(
+      Offset(size.width * 0.64, size.height * 0.03),
+      Offset(centerX, size.height * 0.25),
+      stroke,
+    );
+    canvas.drawLine(
+      Offset(size.width * 0.42, size.height * 0.25),
+      Offset(size.width * 0.58, size.height * 0.25),
+      stroke,
+    );
+
+    final badge = RRect.fromRectAndRadius(
+      Rect.fromLTWH(
+        size.width * 0.24,
+        size.height * 0.28,
+        size.width * 0.52,
+        size.height * 0.62,
+      ),
+      Radius.circular(size.width * 0.055),
+    );
+    canvas.drawRRect(badge, stroke);
+
+    canvas.drawCircle(
+      Offset(centerX, size.height * 0.48),
+      size.width * 0.075,
+      stroke,
+    );
+    canvas.drawLine(
+      Offset(size.width * 0.38, size.height * 0.65),
+      Offset(size.width * 0.62, size.height * 0.65),
+      stroke,
+    );
+    canvas.drawLine(
+      Offset(size.width * 0.41, size.height * 0.76),
+      Offset(size.width * 0.59, size.height * 0.76),
+      stroke,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _EventBadgeIconPainter oldDelegate) {
+    return oldDelegate.color != color;
   }
 }
 
@@ -957,15 +1341,31 @@ class _ActionCircle extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(999),
       child: Container(
-        width: 52,
-        height: 52,
+        width: 66,
+        height: 66,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           color: AppTheme.elevatedSurface(context),
           border: Border.all(color: AppTheme.outline(context)),
         ),
-        child: Icon(icon, color: AppTheme.textStrong(context)),
+        child: Icon(icon, color: AppTheme.textStrong(context), size: 30),
       ),
     );
   }
+}
+
+bool _looksLikeWebLink(String value) {
+  final trimmed = value.trim();
+  if (trimmed.isEmpty) {
+    return false;
+  }
+
+  if (trimmed.startsWith('www.')) {
+    return true;
+  }
+
+  final uri = Uri.tryParse(trimmed);
+  return uri != null &&
+      (uri.scheme == 'http' || uri.scheme == 'https') &&
+      uri.host.isNotEmpty;
 }

@@ -129,7 +129,7 @@ class _QrPanel extends StatelessWidget {
     return Center(
       child: ReferenceQrWidget(
         data: payload,
-        size: 264,
+        size: 224,
       ),
     );
   }
@@ -147,225 +147,292 @@ class _DigitalCardPreview extends StatelessWidget {
       primary: user.phone,
       secondary: user.phoneAlt,
     );
-    final leftItems = <String>[
-      ...phoneEntries,
-      if (user.email.trim().isNotEmpty) user.email.trim(),
-    ];
-    final rightItems = <String>[
-      if (user.website.trim().isNotEmpty) user.website.trim(),
-      if (user.company.trim().isNotEmpty) user.company.trim(),
-    ];
+    final displayName =
+        user.name.trim().isEmpty ? 'Your Name' : user.name.trim();
+    final displayRole =
+        user.role.trim().isEmpty ? 'Digital profile' : user.role.trim();
+    final displayCompany =
+        user.company.trim().isEmpty ? 'Your Brand' : user.company.trim();
+    final compact = MediaQuery.sizeOf(context).width < 380;
+    final cardPadding = compact
+        ? const EdgeInsets.fromLTRB(19, 14, 15, 12)
+        : const EdgeInsets.fromLTRB(24, 18, 20, 16);
+    final sideWidth = compact ? 50.0 : 70.0;
+    final avatarRadius = compact ? 22.0 : 30.0;
+    final avatarFontSize = compact ? 18.0 : 23.0;
+    final iconSize = compact ? 20.0 : 26.0;
+    final contentGap = compact ? 10.0 : 16.0;
+    final nameFontSize = compact ? 17.0 : 22.0;
+    final roleFontSize = compact ? 11.5 : 13.0;
+    final logoWidth = compact ? 46.0 : 64.0;
+    final logoHeight = compact ? 15.0 : 20.0;
+    final descriptionFontSize = compact ? 10.0 : 11.5;
+    final contactIconSize = compact ? 11.0 : 13.0;
+    final contactFontSize = compact ? 10.0 : 11.5;
 
-    return AspectRatio(
-      aspectRatio: 1.62,
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: <Color>[
-              Color(0xFF0B1324),
-              Color(0xFF0F766E),
-              Color(0xFF2563EB),
+    return Transform(
+      alignment: Alignment.center,
+      transform: Matrix4.identity()
+        ..setEntry(3, 2, 0.0012)
+        ..rotateX(-0.035)
+        ..rotateY(0.026),
+      child: AspectRatio(
+        aspectRatio: 1.62,
+        child: Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: <Color>[
+                Color(0xFF0B1324),
+                Color(0xFF0F766E),
+                Color(0xFF2563EB),
+              ],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(26),
+            border: Border.all(color: Colors.white24),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.34),
+                blurRadius: 32,
+                offset: const Offset(0, 22),
+              ),
+              BoxShadow(
+                color: AppTheme.primary.withOpacity(0.2),
+                blurRadius: 20,
+                offset: const Offset(-8, -6),
+              ),
             ],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
           ),
-          borderRadius: BorderRadius.circular(32),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.18),
-              blurRadius: 28,
-              offset: const Offset(0, 18),
-            ),
-          ],
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              flex: 7,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 26,
-                        backgroundColor: Colors.white.withOpacity(0.18),
-                        backgroundImage: avatarImage,
-                        child: avatarImage == null
-                            ? Text(
-                                user.name.isEmpty
-                                    ? '?'
-                                    : user.name[0].toUpperCase(),
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w800,
+          child: Stack(
+            children: [
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: 9,
+                child: ColoredBox(color: Colors.white.withOpacity(0.2)),
+              ),
+              Positioned(
+                left: 9,
+                top: 0,
+                bottom: 0,
+                width: 1,
+                child: ColoredBox(color: Colors.black.withOpacity(0.28)),
+              ),
+              Positioned(
+                right: -42,
+                bottom: -56,
+                child: Container(
+                  width: 148,
+                  height: 148,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.white.withOpacity(0.08),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 0,
+                top: 0,
+                right: 0,
+                height: 48,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.white.withOpacity(0.2),
+                        Colors.transparent,
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: cardPadding,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      width: sideWidth,
+                      child: Column(
+                        children: [
+                          CircleAvatar(
+                            radius: avatarRadius,
+                            backgroundColor: Colors.white.withOpacity(0.18),
+                            backgroundImage: avatarImage,
+                            child: avatarImage == null
+                                ? Text(
+                                    displayName[0].toUpperCase(),
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: avatarFontSize,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  )
+                                : null,
+                          ),
+                          const Spacer(),
+                          Icon(
+                            Icons.contact_page_rounded,
+                            color: Colors.white,
+                            size: iconSize,
+                          ),
+                        ],
+                      ),
+                    ),
+                    SizedBox(width: contentGap),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      displayName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: nameFontSize,
+                                        fontWeight: FontWeight.w900,
+                                        height: 1.05,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      displayRole,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: Colors.white70,
+                                        fontSize: roleFontSize,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              )
-                            : null,
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              user.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 20,
-                                fontWeight: FontWeight.w800,
                               ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              [user.role, user.company]
-                                  .where((item) => item.trim().isNotEmpty)
-                                  .join(' • '),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white70,
-                                fontSize: 12,
-                                height: 1.2,
+                              SizedBox(width: compact ? 6 : 10),
+                              SizedBox(
+                                width: logoWidth,
+                                height: logoHeight,
+                                child: Image.asset(
+                                  'assets/images/tago-logo-no-caption.png',
+                                  fit: BoxFit.contain,
+                                  alignment: Alignment.centerRight,
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  if (user.description.trim().isNotEmpty)
-                    Text(
-                      user.description.trim(),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 12,
-                        height: 1.4,
+                            ],
+                          ),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (user.description.trim().isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 5),
+                                  child: Text(
+                                    user.description.trim(),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: descriptionFontSize,
+                                      height: 1.25,
+                                    ),
+                                  ),
+                                ),
+                              _BusinessCardInfoLine(
+                                icon: Icons.apartment_rounded,
+                                value: displayCompany,
+                                iconSize: contactIconSize,
+                                fontSize: contactFontSize,
+                              ),
+                              if (phoneEntries.isNotEmpty)
+                                _BusinessCardInfoLine(
+                                  icon: Icons.phone_rounded,
+                                  value: phoneEntries.first,
+                                  iconSize: contactIconSize,
+                                  fontSize: contactFontSize,
+                                ),
+                              if (user.email.trim().isNotEmpty)
+                                _BusinessCardInfoLine(
+                                  icon: Icons.email_rounded,
+                                  value: user.email.trim(),
+                                  iconSize: contactIconSize,
+                                  fontSize: contactFontSize,
+                                ),
+                              if (user.website.trim().isNotEmpty)
+                                _BusinessCardInfoLine(
+                                  icon: Icons.language_rounded,
+                                  value: user.website.trim(),
+                                  iconSize: contactIconSize,
+                                  fontSize: contactFontSize,
+                                ),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
-                  if (leftItems.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.bottomLeft,
-                        child: Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: leftItems
-                              .map((item) => _CardInfoPill(label: item))
-                              .toList(),
-                        ),
-                      ),
-                    ),
-                  ] else
-                    const Spacer(),
-                ],
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              flex: 3,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 7,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.16),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: const Text(
-                      'DIGITAL CARD',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.1,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  if (rightItems.isNotEmpty)
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.topRight,
-                        child: Wrap(
-                          alignment: WrapAlignment.end,
-                          runAlignment: WrapAlignment.end,
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: rightItems
-                              .map(
-                                (item) =>
-                                    _CardInfoPill(label: item, compact: true),
-                              )
-                              .toList(),
-                        ),
-                      ),
-                    ),
-                  const Spacer(),
-                  Text(
-                    'AI Networking Pro',
-                    textAlign: TextAlign.right,
-                    style: TextStyle(
-                      color: Colors.white.withOpacity(0.86),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _CardInfoPill extends StatelessWidget {
-  const _CardInfoPill({
-    required this.label,
-    this.compact = false,
+class _BusinessCardInfoLine extends StatelessWidget {
+  const _BusinessCardInfoLine({
+    required this.icon,
+    required this.value,
+    required this.iconSize,
+    required this.fontSize,
   });
 
-  final String label;
-  final bool compact;
+  final IconData icon;
+  final String value;
+  final double iconSize;
+  final double fontSize;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: compact ? 10 : 12,
-        vertical: compact ? 7 : 9,
-      ),
-      decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.14),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.white.withOpacity(0.12)),
-      ),
-      child: Text(
-        label,
-        maxLines: compact ? 2 : 1,
-        overflow: TextOverflow.ellipsis,
-        textAlign: compact ? TextAlign.right : TextAlign.left,
-        style: TextStyle(
-          color: Colors.white,
-          fontSize: compact ? 11.5 : 12,
-          fontWeight: FontWeight.w600,
-        ),
+    if (value.trim().isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 5),
+      child: Row(
+        children: [
+          Icon(icon, size: iconSize, color: Colors.white),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: Colors.white70,
+                fontSize: fontSize,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

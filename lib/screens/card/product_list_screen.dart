@@ -65,32 +65,41 @@ class ProductListScreen extends StatelessWidget {
               ),
             ),
             Expanded(
-              child: GridView.builder(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  mainAxisSpacing: 16,
-                  crossAxisSpacing: 16,
-                  childAspectRatio: 0.58,
-                ),
-                itemCount: products.length,
-                itemBuilder: (context, index) {
-                  final product = products[index];
-                  return ProductCard(
-                    product: product,
-                    onOrderNow: () async {
-                      final order = await Navigator.of(context).push<NfcOrder>(
-                        MaterialPageRoute<NfcOrder>(
-                          builder: (_) => OrderScreen(
-                            card: card,
-                            source: source,
-                            product: product,
-                          ),
-                        ),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final crossAxisCount = constraints.maxWidth < 360 ? 1 : 2;
+                  final childAspectRatio =
+                      constraints.maxWidth < 360 ? 0.82 : 0.56;
+
+                  return GridView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: crossAxisCount,
+                      mainAxisSpacing: 16,
+                      crossAxisSpacing: 16,
+                      childAspectRatio: childAspectRatio,
+                    ),
+                    itemCount: products.length,
+                    itemBuilder: (context, index) {
+                      final product = products[index];
+                      return ProductCard(
+                        product: product,
+                        onOrderNow: () async {
+                          final order =
+                              await Navigator.of(context).push<NfcOrder>(
+                            MaterialPageRoute<NfcOrder>(
+                              builder: (_) => OrderScreen(
+                                card: card,
+                                source: source,
+                                product: product,
+                              ),
+                            ),
+                          );
+                          if (order != null && context.mounted) {
+                            Navigator.of(context).pop(order);
+                          }
+                        },
                       );
-                      if (order != null && context.mounted) {
-                        Navigator.of(context).pop(order);
-                      }
                     },
                   );
                 },

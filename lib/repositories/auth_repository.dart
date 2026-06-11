@@ -142,7 +142,7 @@ class InMemoryAuthRepository implements IAuthRepository {
 }
 
 class FirebaseAuthRepository implements IAuthRepository {
-  static const String _androidPackageName = 'com.example.go_card';
+  static const String _androidPackageName = 'com.sirixo.tago';
   static const String _iosBundleId = 'com.example.goCard';
   static const String _emailLinkUrl =
       'https://tago-6b7e7.firebaseapp.com/finishSignIn';
@@ -240,7 +240,7 @@ class FirebaseAuthRepository implements IAuthRepository {
         throw Exception('Unable to login. Please try again.');
       }
 
-      final user = await _readOrCreateUser(firebaseUser);
+      final user = await _readOrCreateUserOrFallback(firebaseUser);
       _currentUserCache = user;
       return user;
     } on FirebaseAuthException catch (error) {
@@ -267,7 +267,7 @@ class FirebaseAuthRepository implements IAuthRepository {
 
       final user =
           _defaultUserFor(firebaseUser, emailOverride: normalizedEmail);
-      await _usersCollection.doc(firebaseUser.uid).set(user.toJson());
+      await _saveUserProfileOrFallback(firebaseUser, user);
       if (!firebaseUser.emailVerified) {
         await firebaseUser.sendEmailVerification();
       }
@@ -303,7 +303,7 @@ class FirebaseAuthRepository implements IAuthRepository {
         throw Exception('Unable to sign in with Google. Please try again.');
       }
 
-      final user = await _readOrCreateUser(firebaseUser);
+      final user = await _readOrCreateUserOrFallback(firebaseUser);
       _currentUserCache = user;
       return user;
     } on PlatformException catch (error) {
@@ -352,7 +352,7 @@ class FirebaseAuthRepository implements IAuthRepository {
         throw Exception('Unable to sign in with Apple. Please try again.');
       }
 
-      final user = await _readOrCreateUser(
+      final user = await _readOrCreateUserOrFallback(
         firebaseUser,
         displayNameOverride: _appleDisplayName(appleCredential),
       );
@@ -380,18 +380,7 @@ class FirebaseAuthRepository implements IAuthRepository {
     final completer = Completer<void>();
     _phoneVerificationId = null;
 
-    // Keep test mode opt-in only. Real devices should use the normal Firebase
-    // SMS verification flow unless we explicitly launch with
-    // --dart-define=FIREBASE_PHONE_AUTH_TEST_MODE=true.
-    if (kDebugMode && _firebasePhoneAuthTestMode) {
-      await _firebaseAuth.setSettings(
-        appVerificationDisabledForTesting: true,
-      );
-    } else if (kDebugMode) {
-      await _firebaseAuth.setSettings(
-        appVerificationDisabledForTesting: false,
-      );
-    }
+    await _configurePhoneAuthSettings();
 
     await _firebaseAuth.verifyPhoneNumber(
       phoneNumber: normalizedPhone,
@@ -404,7 +393,7 @@ class FirebaseAuthRepository implements IAuthRepository {
               await _firebaseAuth.signInWithCredential(credential);
           final firebaseUser = authResult.user;
           if (firebaseUser != null) {
-            final user = await _readOrCreateUser(firebaseUser);
+            final user = await _readOrCreateUserOrFallback(firebaseUser);
             _currentUserCache = user;
           }
           if (!completer.isCompleted) {
@@ -441,6 +430,19 @@ class FirebaseAuthRepository implements IAuthRepository {
     await completer.future;
   }
 
+  Future<void> _configurePhoneAuthSettings() async {
+    if (!kDebugMode) {
+      return;
+    }
+
+    // Keep test mode opt-in only. Real devices should use Firebase's normal
+    // Play Integrity flow; reCAPTCHA is only a native SDK fallback.
+    await _firebaseAuth.setSettings(
+      appVerificationDisabledForTesting: _firebasePhoneAuthTestMode,
+      forceRecaptchaFlow: false,
+    );
+  }
+
   @override
   Future<UserModel> verifyPhoneOtp({required String otpCode}) async {
     final verificationId = _phoneVerificationId;
@@ -459,7 +461,7 @@ class FirebaseAuthRepository implements IAuthRepository {
         throw Exception('Unable to verify OTP. Please try again.');
       }
 
-      final user = await _readOrCreateUser(firebaseUser);
+      final user = await _readOrCreateUserOrFallback(firebaseUser);
       _currentUserCache = user;
       _phoneVerificationId = null;
       return user;
@@ -522,7 +524,7 @@ class FirebaseAuthRepository implements IAuthRepository {
       throw Exception('Unable to sign in with email link.');
     }
 
-    final user = await _readOrCreateUser(firebaseUser);
+    final user = await _readOrCreateUserOrFallback(firebaseUser);
     _currentUserCache = user;
     return user;
   }
@@ -557,11 +559,56 @@ class FirebaseAuthRepository implements IAuthRepository {
     final userId = firebaseUser?.uid ?? user.id;
     final userToSave = user.copyWith(id: userId);
 
-    await _usersCollection.doc(userId).set(
-          userToSave.toJson(),
-          SetOptions(merge: true),
-        );
+    try {
+      await _usersCollection.doc(userId).set(
+            userToSave.toJson(),
+            SetOptions(merge: true),
+          );
+    } catch (error) {
+      if (!_isProfileSyncFailure(error)) {
+        rethrow;
+      }
+      debugPrint(
+          'Auth profile update failed; continuing with local user: $error');
+    }
     _currentUserCache = userToSave;
+  }
+
+  Future<void> _saveUserProfileOrFallback(
+    User firebaseUser,
+    UserModel user,
+  ) async {
+    try {
+      await _usersCollection.doc(firebaseUser.uid).set(user.toJson());
+    } catch (error) {
+      if (!_isProfileSyncFailure(error)) {
+        rethrow;
+      }
+      debugPrint(
+          'Auth profile save failed; continuing with local user: $error');
+    }
+  }
+
+  Future<UserModel> _readOrCreateUserOrFallback(
+    User firebaseUser, {
+    String? displayNameOverride,
+  }) async {
+    try {
+      return await _readOrCreateUser(
+        firebaseUser,
+        displayNameOverride: displayNameOverride,
+      );
+    } catch (error) {
+      if (!_isProfileSyncFailure(error)) {
+        rethrow;
+      }
+      debugPrint(
+          'Auth profile sync failed; continuing with local user: $error');
+      return _defaultUserFor(
+        firebaseUser,
+        displayNameOverride: displayNameOverride,
+      );
+    }
   }
 
   Future<UserModel> _readOrCreateUser(
@@ -665,6 +712,15 @@ class FirebaseAuthRepository implements IAuthRepository {
         return 'Too many attempts. Please try again later.';
       case 'network-request-failed':
         return 'Network error. Please check your connection.';
+      case 'app-not-authorized':
+      case 'captcha-check-failed':
+      case 'invalid-app-credential':
+      case 'missing-client-identifier':
+        return 'Phone verification is not configured correctly for this app. Add this Android package and SHA-1/SHA-256 in Firebase, then try OTP again.';
+      case 'web-context-cancelled':
+        return 'reCAPTCHA was closed before verification finished. Please keep the verification page open until it returns to the app.';
+      case 'web-context-already-present':
+        return 'A reCAPTCHA verification is already open. Close it or wait a moment, then try again.';
       case 'internal-error':
         if (message.contains('CONFIGURATION_NOT_FOUND') ||
             message.contains('Recaptcha Enterprise') ||
@@ -722,6 +778,31 @@ class FirebaseAuthRepository implements IAuthRepository {
       throw Exception('Use phone number with country code (example: +91...).');
     }
     return trimmed;
+  }
+
+  bool _isProfileSyncFailure(Object error) {
+    if (error is FirebaseException) {
+      const handledCodes = <String>{
+        'permission-denied',
+        'unavailable',
+        'network-request-failed',
+        'aborted',
+        'deadline-exceeded',
+      };
+      if (handledCodes.contains(error.code)) {
+        return true;
+      }
+    }
+
+    final message = error.toString().toLowerCase();
+    return message.contains('missing or insufficient permissions') ||
+        message.contains('permission_denied') ||
+        message.contains('permission-denied') ||
+        message.contains('unable to resolve host') ||
+        message.contains('unknownhostexception') ||
+        message.contains('network is unreachable') ||
+        message.contains('timed out') ||
+        message.contains('unavailable');
   }
 
   String _sha256OfString(String input) {

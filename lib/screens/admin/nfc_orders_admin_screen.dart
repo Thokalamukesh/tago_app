@@ -83,7 +83,19 @@ class _NfcOrdersAdminScreenState extends State<NfcOrdersAdminScreen> {
                 }
 
                 final orders = snapshot.data!.docs
-                    .map((doc) => NfcOrder.fromJson(doc.data()))
+                    .map(
+                      (doc) => NfcOrder.fromJson(
+                        <String, dynamic>{
+                          ...doc.data(),
+                          'id': (doc.data()['id'] as String?)
+                                      ?.trim()
+                                      .isNotEmpty ==
+                                  true
+                              ? doc.data()['id']
+                              : doc.id,
+                        },
+                      ),
+                    )
                     .where(
                       (order) =>
                           _statusFilter == 'all' ||
@@ -214,138 +226,182 @@ class _AdminOrderTileState extends State<_AdminOrderTile> {
         '${createdAt.day.toString().padLeft(2, '0')}/${createdAt.month.toString().padLeft(2, '0')}/${createdAt.year}';
 
     return Container(
+      width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppTheme.panel(context),
         borderRadius: BorderRadius.circular(22),
         border: Border.all(color: AppTheme.outline(context)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact = constraints.maxWidth < 380;
+          final statusMenu = _AdminStatusMenu(
+            status: order.status,
+            isUpdating: _isUpdating,
+            onSelected: _updateStatus,
+          );
+          final customerName = Text(
+            order.customerName.isEmpty
+                ? 'Unknown customer'
+                : order.customerName,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: AppTheme.textStrong(context),
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+            ),
+          );
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Text(
-                  order.customerName.isEmpty
-                      ? 'Unknown customer'
-                      : order.customerName,
+              if (compact) ...[
+                customerName,
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: statusMenu,
+                ),
+              ] else
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: customerName),
+                    const SizedBox(width: 12),
+                    statusMenu,
+                  ],
+                ),
+              const SizedBox(height: 8),
+              Text(
+                '${order.phone} • ${order.email}',
+                style: TextStyle(
+                  color: AppTheme.textSoft(context),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              if (order.company.trim().isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  order.company,
+                  style: TextStyle(
+                    color: AppTheme.textSoft(context),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+              if (addressParts.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text(
+                  addressParts,
                   style: TextStyle(
                     color: AppTheme.textStrong(context),
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
+                    height: 1.4,
                   ),
                 ),
-              ),
-              PopupMenuButton<NfcOrderStatus>(
-                enabled: !_isUpdating,
-                onSelected: _updateStatus,
-                itemBuilder: (context) => NfcOrderStatus.values
-                    .map(
-                      (status) => PopupMenuItem<NfcOrderStatus>(
-                        value: status,
-                        child: Text(status.label),
-                      ),
-                    )
-                    .toList(growable: false),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: AppTheme.primary.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (_isUpdating)
-                        const SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      else
-                        const Icon(Icons.edit_rounded, size: 16),
-                      const SizedBox(width: 6),
-                      Text(
-                        order.status.label,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            '${order.phone} • ${order.email}',
-            style: TextStyle(
-              color: AppTheme.textSoft(context),
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          if (order.company.trim().isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Text(
-              order.company,
-              style: TextStyle(
-                color: AppTheme.textSoft(context),
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-          if (addressParts.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text(
-              addressParts,
-              style: TextStyle(
-                color: AppTheme.textStrong(context),
-                height: 1.4,
-              ),
-            ),
-          ],
-          const SizedBox(height: 10),
-          Text(
-            'Card: ${order.cardName} • Source: ${order.source}',
-            style: TextStyle(
-              color: AppTheme.textSoft(context),
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Order ID: ${order.id}',
-            style: TextStyle(
-              color: AppTheme.textSoft(context),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Placed on $createdLabel',
-            style: TextStyle(
-              color: AppTheme.textSoft(context),
-            ),
-          ),
-          if (order.notes.trim().isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppTheme.elevatedSurface(context),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Text(
-                order.notes,
+              ],
+              const SizedBox(height: 10),
+              Text(
+                'Card: ${order.cardName} • Source: ${order.source}',
                 style: TextStyle(
-                  color: AppTheme.textStrong(context),
-                  height: 1.35,
+                  color: AppTheme.textSoft(context),
+                  fontWeight: FontWeight.w600,
                 ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Order ID: ${order.id}',
+                style: TextStyle(
+                  color: AppTheme.textSoft(context),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Placed on $createdLabel',
+                style: TextStyle(
+                  color: AppTheme.textSoft(context),
+                ),
+              ),
+              if (order.notes.trim().isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppTheme.elevatedSurface(context),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Text(
+                    order.notes,
+                    style: TextStyle(
+                      color: AppTheme.textStrong(context),
+                      height: 1.35,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _AdminStatusMenu extends StatelessWidget {
+  const _AdminStatusMenu({
+    required this.status,
+    required this.isUpdating,
+    required this.onSelected,
+  });
+
+  final NfcOrderStatus status;
+  final bool isUpdating;
+  final ValueChanged<NfcOrderStatus> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupMenuButton<NfcOrderStatus>(
+      enabled: !isUpdating,
+      onSelected: onSelected,
+      itemBuilder: (context) => NfcOrderStatus.values
+          .map(
+            (status) => PopupMenuItem<NfcOrderStatus>(
+              value: status,
+              child: Text(status.label),
+            ),
+          )
+          .toList(growable: false),
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: AppTheme.primary.withOpacity(0.1),
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (isUpdating)
+              const SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            else
+              const Icon(Icons.edit_rounded, size: 16),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                status.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w700),
               ),
             ),
           ],
-        ],
+        ),
       ),
     );
   }
