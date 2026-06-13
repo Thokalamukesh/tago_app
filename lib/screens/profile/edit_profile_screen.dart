@@ -787,6 +787,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                         _buildField(
                           label: 'Page Name',
                           controller: _pageNameController,
+                          required: widget.requireCompleteSetup,
                           validator: widget.requireCompleteSetup
                               ? (value) => AppValidators.requiredField(
                                     value,
@@ -798,16 +799,19 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                         _buildHeroCard(),
                         const SizedBox(height: 18),
                         _buildField(
-                          label: 'Name (required)',
+                          label: 'Name',
                           controller: _firstNameController,
+                          required: true,
                           validator: (value) => AppValidators.requiredField(
-                              value,
-                              fieldName: 'Name'),
+                            value,
+                            fieldName: 'Name',
+                          ),
                         ),
                         const SizedBox(height: 12),
                         _buildField(
                           label: 'Title',
                           controller: _titleController,
+                          required: widget.requireCompleteSetup,
                           validator: widget.requireCompleteSetup
                               ? (value) => AppValidators.requiredField(
                                     value,
@@ -934,94 +938,199 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   Widget _buildHeroCard() {
-    return Stack(
-      clipBehavior: Clip.none,
-      children: <Widget>[
-        Container(
-          width: double.infinity,
-          height: 210,
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: <Color>[
-                AppTheme.panel(context),
-                AppTheme.elevatedSurface(context),
-              ],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
+    return SizedBox(
+      height: 260,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: <Widget>[
+          Container(
+            width: double.infinity,
+            height: 210,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: <Color>[
+                  AppTheme.panel(context),
+                  AppTheme.elevatedSurface(context),
+                ],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: AppTheme.outline(context)),
             ),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: AppTheme.outline(context)),
-          ),
-          child: Stack(
-            children: <Widget>[
-              Positioned(
-                left: 22,
-                top: 14,
-                child: Text(
-                  'TAGO',
-                  style: TextStyle(
-                    fontSize: 86,
-                    height: 0.92,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.primary.withOpacity(0.08),
-                    fontStyle: FontStyle.italic,
+            child: Stack(
+              children: <Widget>[
+                Positioned(
+                  left: 22,
+                  top: 14,
+                  child: Text(
+                    'TAGO',
+                    style: TextStyle(
+                      fontSize: 86,
+                      height: 0.92,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.primary.withOpacity(0.08),
+                      fontStyle: FontStyle.italic,
+                    ),
                   ),
                 ),
-              ),
-              Positioned(
-                right: 14,
-                top: 14,
-                child: FilledButton(
-                  onPressed: _pickProfileImage,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppTheme.primary,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(999),
+                Positioned(
+                  right: 14,
+                  top: 14,
+                  child: FilledButton.icon(
+                    onPressed: _pickProfileImage,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppTheme.primary,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
                     ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 10,
+                    icon: const Icon(Icons.image_rounded, size: 18),
+                    label: const Text(
+                      'Edit Images',
+                      style: TextStyle(fontWeight: FontWeight.w700),
                     ),
                   ),
-                  child: const Text(
-                    'Edit Images',
-                    style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ],
+            ),
+          ),
+          Positioned(
+            left: 20,
+            top: 152,
+            child: GestureDetector(
+              onTap: _pickProfileImage,
+              child: Container(
+                width: 116,
+                height: 116,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(
+                    color: AppTheme.background(context),
+                    width: 3,
+                  ),
+                  image: _avatarProvider(_photoPath) != null
+                      ? DecorationImage(
+                          image: _avatarProvider(_photoPath)!,
+                          fit: BoxFit.cover,
+                        )
+                      : null,
+                  color: AppTheme.elevatedSurface(context),
+                ),
+                child: _avatarProvider(_photoPath) == null
+                    ? Icon(
+                        Icons.camera_alt_outlined,
+                        color: AppTheme.textSoft(context),
+                        size: 30,
+                      )
+                    : null,
+              ),
+            ),
+          ),
+          Positioned(
+            left: 148,
+            right: 16,
+            top: 222,
+            child: Text(
+              _photoPath == null || _photoPath!.trim().isEmpty
+                  ? 'Add a clear photo for your card'
+                  : 'Photo selected',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: AppTheme.textSoft(context),
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                height: 1.25,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildField({
+    required String label,
+    required TextEditingController controller,
+    String? Function(String?)? validator,
+    TextInputType? keyboardType,
+    int maxLines = 1,
+    bool required = false,
+  }) {
+    final labelColor = AppTheme.textStrong(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Flexible(
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: labelColor,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            if (required) ...[
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFC93E4A).withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: const Text(
+                  'Required',
+                  style: TextStyle(
+                    color: Color(0xFFC93E4A),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
               ),
             ],
-          ),
+          ],
         ),
-        Positioned(
-          left: 20,
-          bottom: -42,
-          child: GestureDetector(
-            onTap: _pickProfileImage,
-            child: Container(
-              width: 116,
-              height: 116,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(22),
-                border: Border.all(
-                  color: AppTheme.background(context),
-                  width: 3,
-                ),
-                image: _avatarProvider(_photoPath) != null
-                    ? DecorationImage(
-                        image: _avatarProvider(_photoPath)!,
-                        fit: BoxFit.cover,
-                      )
-                    : null,
-                color: AppTheme.elevatedSurface(context),
-              ),
-              child: _avatarProvider(_photoPath) == null
-                  ? Icon(
-                      Icons.camera_alt_outlined,
-                      color: AppTheme.textSoft(context),
-                      size: 30,
-                    )
-                  : null,
+        const SizedBox(height: 8),
+        TextFormField(
+          controller: controller,
+          validator: validator,
+          keyboardType: keyboardType,
+          maxLines: maxLines,
+          style: TextStyle(
+            fontSize: 20 / 1.35,
+            fontWeight: FontWeight.w600,
+            color: AppTheme.textStrong(context),
+          ),
+          decoration: InputDecoration(
+            filled: true,
+            fillColor: AppTheme.elevatedSurface(context),
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(20),
+              borderSide: BorderSide(color: AppTheme.outline(context)),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(20),
+              borderSide: const BorderSide(color: AppTheme.primary, width: 1.4),
+            ),
+            errorBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(20),
+              borderSide: const BorderSide(color: Color(0xFFC93E4A)),
+            ),
+            focusedErrorBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(20),
+              borderSide:
+                  const BorderSide(color: Color(0xFFC93E4A), width: 1.4),
             ),
           ),
         ),
@@ -1072,50 +1181,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildField({
-    required String label,
-    required TextEditingController controller,
-    String? Function(String?)? validator,
-    TextInputType? keyboardType,
-    int maxLines = 1,
-  }) {
-    return TextFormField(
-      controller: controller,
-      validator: validator,
-      keyboardType: keyboardType,
-      maxLines: maxLines,
-      style: TextStyle(
-        fontSize: 20 / 1.35,
-        fontWeight: FontWeight.w600,
-        color: AppTheme.textStrong(context),
-      ),
-      decoration: InputDecoration(
-        labelText: label,
-        floatingLabelBehavior: FloatingLabelBehavior.always,
-        filled: true,
-        fillColor: AppTheme.elevatedSurface(context),
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(20),
-          borderSide: BorderSide(color: AppTheme.outline(context)),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(20),
-          borderSide: const BorderSide(color: AppTheme.primary, width: 1.4),
-        ),
-        errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(20),
-          borderSide: const BorderSide(color: Color(0xFFC93E4A)),
-        ),
-        focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(20),
-          borderSide: const BorderSide(color: Color(0xFFC93E4A), width: 1.4),
-        ),
-      ),
     );
   }
 

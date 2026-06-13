@@ -12,6 +12,7 @@ import '../../services/ocr_service.dart';
 import '../../utils/app_theme.dart';
 import '../../widgets/ai_spark_loading.dart';
 import 'business_card_scanner_screen.dart';
+import 'event_lead_review_screen.dart';
 import 'scanned_web_details_screen.dart';
 import '../contacts/contact_detail_screen.dart';
 
@@ -61,8 +62,10 @@ class _ScanHubScreenState extends State<ScanHubScreen>
   bool get _isBusy => _busyStage != null;
 
   String get _busyLabel => switch (_busyStage) {
-        _BusyStage.scanning => 'Scanning your capture',
-        _BusyStage.ai => 'AI is reading your card',
+        _BusyStage.scanning => 'Hold steady',
+        _BusyStage.ai => _mode == _ScanMode.badge
+            ? 'Reading badge details'
+            : 'Reading card details',
         null => '',
       };
 
@@ -357,7 +360,7 @@ class _ScanHubScreenState extends State<ScanHubScreen>
     }
 
     try {
-      await _openBusinessCardEditor(image.path);
+      await _openBusinessCardEditor(image.path, source: ImageSource.gallery);
     } finally {
       if (mounted) {
         setState(() => _busyStage = null);
@@ -386,7 +389,7 @@ class _ScanHubScreenState extends State<ScanHubScreen>
     setState(() => _busyStage = _BusyStage.scanning);
     try {
       final image = await controller.takePicture();
-      await _openBusinessCardEditor(image.path);
+      await _openBusinessCardEditor(image.path, source: ImageSource.camera);
     } catch (error) {
       if (!mounted) {
         return;
@@ -401,8 +404,23 @@ class _ScanHubScreenState extends State<ScanHubScreen>
     }
   }
 
-  Future<void> _openBusinessCardEditor(String imagePath) async {
+  Future<void> _openBusinessCardEditor(
+    String imagePath, {
+    required ImageSource source,
+  }) async {
     final ocrService = context.read<OcrService>();
+    final mode = _mode;
+
+    if (mounted) {
+      setState(() => _busyStage = null);
+    }
+
+    final backSideImagePath = mode == _ScanMode.qrCode
+        ? null
+        : await _captureBackSideImageIfNeeded(source: source);
+    if (!mounted) {
+      return;
+    }
 
     if (mounted) {
       setState(() => _busyStage = _BusyStage.scanning);
@@ -415,7 +433,12 @@ class _ScanHubScreenState extends State<ScanHubScreen>
     OcrContactData? extracted;
 
     try {
-      extracted = await ocrService.scanBusinessCardFromFile(imagePath);
+      final frontData = await ocrService.scanBusinessCardFromFile(imagePath);
+      final backData =
+          backSideImagePath == null || backSideImagePath.trim().isEmpty
+              ? null
+              : await ocrService.scanBusinessCardFromFile(backSideImagePath);
+      extracted = _mergeOcrData(frontData, backData);
     } catch (_) {
       // Let the editor open even if OCR fails so the user can enter manually.
     }
@@ -433,13 +456,178 @@ class _ScanHubScreenState extends State<ScanHubScreen>
 
     final result = await Navigator.of(context).push<String>(
       MaterialPageRoute<String>(
-        builder: (_) => BusinessCardScannerScreen(
-          initialData: extracted,
-          initialImagePath: imagePath,
-        ),
+        builder: (_) => mode == _ScanMode.badge
+            ? EventLeadReviewScreen(
+                initialData: extracted,
+                initialImagePath: imagePath,
+              )
+            : BusinessCardScannerScreen(
+                initialData: extracted,
+                initialImagePath: imagePath,
+              ),
       ),
     );
     await _openResult(result);
+  }
+
+  Future<String?> _captureBackSideImageIfNeeded({
+    required ImageSource source,
+  }) async {
+    final shouldCapture = await _showBackSidePrompt();
+    if (!mounted || !shouldCapture) {
+      return null;
+    }
+
+    try {
+      if (source == ImageSource.gallery) {
+        final image = await _picker.pickImage(
+          source: ImageSource.gallery,
+          imageQuality: 92,
+        );
+        return image?.path;
+      }
+
+      final controller = _cameraController;
+      if (controller == null || !controller.value.isInitialized) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Camera is still starting up.')),
+        );
+        return null;
+      }
+
+      setState(() => _busyStage = _BusyStage.scanning);
+      final image = await controller.takePicture();
+      return image.path;
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Back side capture failed: $error')),
+        );
+      }
+      return null;
+    } finally {
+      if (mounted) {
+        setState(() => _busyStage = null);
+      }
+    }
+  }
+
+  Future<bool> _showBackSidePrompt() async {
+    final title = _mode == _ScanMode.badge
+        ? 'Scan badge back side?'
+        : 'Scan card back side?';
+    final content = _mode == _ScanMode.badge
+        ? 'If the event badge has phone, email, QR text, or company details on the back, capture it too.'
+        : 'If the paper card has extra contact details on the back, capture it too.';
+
+    final decision = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        backgroundColor: AppTheme.panel(context),
+        title: Text(
+          title,
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+            color: AppTheme.textStrong(context),
+          ),
+        ),
+        content: Text(
+          content,
+          style: TextStyle(
+            height: 1.45,
+            color: AppTheme.textSoft(context),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(
+              'Skip',
+              style: TextStyle(color: AppTheme.textSoft(context)),
+            ),
+          ),
+          FilledButton.icon(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppTheme.primary,
+              foregroundColor: Colors.white,
+            ),
+            icon: const Icon(Icons.flip_to_back_rounded, size: 18),
+            label: const Text('Add Back Side'),
+          ),
+        ],
+      ),
+    );
+
+    return decision ?? false;
+  }
+
+  OcrContactData? _mergeOcrData(
+    OcrContactData? frontData,
+    OcrContactData? backData,
+  ) {
+    if (frontData == null) {
+      return backData;
+    }
+    if (backData == null) {
+      return frontData;
+    }
+
+    final primaryPhone = _firstText(frontData.phone, backData.phone);
+    final alternatePhone = _firstDistinctText(
+      <String?>[
+        frontData.phoneAlt,
+        backData.phoneAlt,
+        if (!_sameText(primaryPhone, backData.phone)) backData.phone,
+      ],
+      primaryPhone,
+    );
+
+    return OcrContactData(
+      name: _firstText(frontData.name, backData.name),
+      company: _firstText(frontData.company, backData.company),
+      role: _firstText(frontData.role, backData.role),
+      address: _firstText(frontData.address, backData.address),
+      phone: primaryPhone,
+      phoneAlt: alternatePhone,
+      email: _firstText(frontData.email, backData.email),
+      website: _firstText(frontData.website, backData.website),
+      linkedin: _firstText(frontData.linkedin, backData.linkedin),
+      instagram: _firstText(frontData.instagram, backData.instagram),
+      facebook: _firstText(frontData.facebook, backData.facebook),
+      rawText: <String>[
+        if (frontData.rawText?.trim().isNotEmpty ?? false)
+          frontData.rawText!.trim(),
+        if (backData.rawText?.trim().isNotEmpty ?? false)
+          backData.rawText!.trim(),
+      ].join('\n\n'),
+    );
+  }
+
+  String? _firstText(String? primary, String? secondary) {
+    final first = primary?.trim() ?? '';
+    if (first.isNotEmpty) {
+      return first;
+    }
+    final second = secondary?.trim() ?? '';
+    return second.isEmpty ? null : second;
+  }
+
+  String? _firstDistinctText(List<String?> values, String? excluded) {
+    for (final value in values) {
+      final trimmed = value?.trim() ?? '';
+      if (trimmed.isNotEmpty && !_sameText(trimmed, excluded)) {
+        return trimmed;
+      }
+    }
+    return null;
+  }
+
+  bool _sameText(String? left, String? right) {
+    final a = left?.replaceAll(RegExp(r'\s+'), '').toLowerCase() ?? '';
+    final b = right?.replaceAll(RegExp(r'\s+'), '').toLowerCase() ?? '';
+    return a.isNotEmpty && a == b;
   }
 
   Future<bool> _showInvalidCaptureDialog() async {
@@ -545,28 +733,10 @@ class _ScanHubScreenState extends State<ScanHubScreen>
           ),
           if (_isBusy)
             Positioned.fill(
-              child: ColoredBox(
-                color: Colors.black.withOpacity(0.44),
-                child: Center(
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 32),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                      vertical: 28,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppTheme.panel(context).withOpacity(0.9),
-                      borderRadius: BorderRadius.circular(28),
-                      border: Border.all(color: AppTheme.outline(context)),
-                    ),
-                    alignment: Alignment.center,
-                    child: AiSparkLoading(
-                      label: _busyLabel,
-                      size: 28,
-                      variant: AiSparkLoadingVariant.gemini,
-                    ),
-                  ),
-                ),
+              child: _CaptureBusyOverlay(
+                label: _busyLabel,
+                stage: _busyStage!,
+                mode: _mode,
               ),
             ),
         ],
@@ -603,6 +773,96 @@ class _ScanHubScreenState extends State<ScanHubScreen>
     }
 
     return CameraPreview(controller);
+  }
+}
+
+class _CaptureBusyOverlay extends StatelessWidget {
+  const _CaptureBusyOverlay({
+    required this.label,
+    required this.stage,
+    required this.mode,
+  });
+
+  final String label;
+  final _BusyStage stage;
+  final _ScanMode mode;
+
+  @override
+  Widget build(BuildContext context) {
+    final detail = switch (stage) {
+      _BusyStage.scanning => 'Capturing a sharp frame',
+      _BusyStage.ai => mode == _ScanMode.badge
+          ? 'Extracting name, company, and role'
+          : 'Extracting contact details',
+    };
+
+    return IgnorePointer(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Colors.black.withOpacity(0.36),
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Colors.black.withOpacity(0.18),
+              Colors.black.withOpacity(0.42),
+              Colors.black.withOpacity(0.58),
+            ],
+          ),
+        ),
+        child: Center(
+          child: Container(
+            width: 256,
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+            decoration: BoxDecoration(
+              color: const Color(0xFF101524).withOpacity(0.88),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: Colors.white.withOpacity(0.14)),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.24),
+                  blurRadius: 24,
+                  offset: const Offset(0, 12),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const AiSparkLoading(
+                  color: Colors.white,
+                  size: 24,
+                  compact: true,
+                  variant: AiSparkLoadingVariant.gemini,
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    height: 1.2,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  detail,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Colors.white.withOpacity(0.72),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    height: 1.3,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 

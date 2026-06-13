@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../models/contact_model.dart';
 import '../../models/lead_score.dart';
 import '../../providers/contact_provider.dart';
+import '../../services/ai_service.dart';
 import '../../services/speech_service.dart';
 import '../../utils/app_theme.dart';
 import '../../utils/contact_phone_utils.dart';
@@ -27,6 +28,7 @@ class _ContactDetailScreenState extends State<ContactDetailScreen> {
   bool _didSeedFields = false;
   bool _isSavingDetails = false;
   bool _isListening = false;
+  bool _isTranslatingVoice = false;
   bool _isDeletingContact = false;
 
   @override
@@ -103,7 +105,10 @@ class _ContactDetailScreenState extends State<ContactDetailScreen> {
     }
   }
 
-  Future<void> _toggleVoiceNote(ContactModel contact) async {
+  Future<void> _toggleVoiceNote(
+    ContactModel contact, {
+    bool translate = false,
+  }) async {
     final speechService = context.read<SpeechService>();
     if (_isListening) {
       await speechService.stopListening();
@@ -114,17 +119,44 @@ class _ContactDetailScreenState extends State<ContactDetailScreen> {
     }
 
     try {
+      final contactProvider = context.read<ContactProvider>();
+      final aiService = context.read<AiService>();
       await speechService.startListening(
         onResult: (text, isFinal) async {
           if (!isFinal || text.trim().isEmpty) {
             return;
           }
-          await context.read<ContactProvider>().addVoiceTranscript(
-                contactId: contact.id,
-                transcript: text,
-              );
-          if (mounted) {
-            setState(() => _isListening = false);
+          try {
+            final originalText = text.trim();
+            var noteText = originalText;
+            if (translate) {
+              if (mounted) {
+                setState(() => _isTranslatingVoice = true);
+              }
+              try {
+                final translatedText = await aiService.translateText(
+                  text: originalText,
+                  targetLanguage: 'en',
+                );
+                if (!_sameNormalizedText(originalText, translatedText)) {
+                  noteText =
+                      'Original: $originalText\nEnglish: $translatedText';
+                }
+              } catch (_) {
+                noteText = originalText;
+              }
+            }
+            await contactProvider.addVoiceTranscript(
+              contactId: contact.id,
+              transcript: noteText,
+            );
+          } finally {
+            if (mounted) {
+              setState(() {
+                _isListening = false;
+                _isTranslatingVoice = false;
+              });
+            }
           }
         },
       );
@@ -138,7 +170,19 @@ class _ContactDetailScreenState extends State<ContactDetailScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Voice capture unavailable: $error')),
       );
+    } finally {
+      if (mounted && !_isListening) {
+        setState(() => _isTranslatingVoice = false);
+      }
     }
+  }
+
+  bool _sameNormalizedText(String left, String right) {
+    String normalize(String value) {
+      return value.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+    }
+
+    return normalize(left) == normalize(right);
   }
 
   Future<void> _rescoreLead(ContactModel contact) async {
@@ -281,7 +325,8 @@ class _ContactDetailScreenState extends State<ContactDetailScreen> {
             contactId: contact.id,
             contactName: contact.name,
             emailAddress: contact.email,
-            phoneNumber: phoneEntries.isEmpty ? contact.phone : phoneEntries.first,
+            phoneNumber:
+                phoneEntries.isEmpty ? contact.phone : phoneEntries.first,
           ),
           icon: const Icon(Icons.auto_awesome_rounded),
           label: const Text('Follow Up'),
@@ -328,17 +373,28 @@ class _ContactDetailScreenState extends State<ContactDetailScreen> {
                       spacing: 10,
                       runSpacing: 10,
                       children: [
-                        for (var index = 0; index < phoneEntries.length; index++)
+                        for (var index = 0;
+                            index < phoneEntries.length;
+                            index++)
                           _ActionChip(
                             icon: index == 0
                                 ? Icons.phone_rounded
                                 : Icons.phone_in_talk_rounded,
-                            label: index == 0
-                                ? 'Call Primary'
-                                : 'Call Alternate',
+                            label:
+                                index == 0 ? 'Call Primary' : 'Call Alternate',
                             onTap: () => _launchUri(
                               Uri.parse('tel:${phoneEntries[index]}'),
                             ),
+                          ),
+                        for (var index = 0;
+                            index < phoneEntries.length;
+                            index++)
+                          _ActionChip(
+                            icon: Icons.chat_rounded,
+                            label: index == 0 ? 'WhatsApp' : 'WhatsApp Alt',
+                            onTap: () => _launchUri(_whatsAppUri(
+                              phoneEntries[index],
+                            )),
                           ),
                         if (contact.email.isNotEmpty)
                           _ActionChip(
@@ -369,14 +425,17 @@ class _ContactDetailScreenState extends State<ContactDetailScreen> {
                     child: Column(
                       children: [
                         if (phoneEntries.isEmpty)
-                          _ContactInfoRow(
+                          const _ContactInfoRow(
                             label: 'Phone',
                             value: 'No phone number added',
                           ),
-                        for (var index = 0; index < phoneEntries.length; index++)
+                        for (var index = 0;
+                            index < phoneEntries.length;
+                            index++)
                           _ContactInfoRow(
-                            label:
-                                index == 0 ? 'Primary Mobile' : 'Alternate Mobile',
+                            label: index == 0
+                                ? 'Primary Mobile'
+                                : 'Alternate Mobile',
                             value: phoneEntries[index],
                           ),
                         _ContactInfoRow(
@@ -464,26 +523,68 @@ class _ContactDetailScreenState extends State<ContactDetailScreen> {
                   const SizedBox(height: 16),
                   _SectionCard(
                     title: 'Voice Notes',
-                    trailing: IconButton(
-                      onPressed: () => _toggleVoiceNote(contact),
-                      icon: Icon(
-                        _isListening
-                            ? Icons.stop_circle_rounded
-                            : Icons.mic_rounded,
-                        color:
-                            _isListening ? AppTheme.accent : AppTheme.secondary,
-                      ),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: _isListening ? 'Stop recording' : 'Record',
+                          onPressed: _isTranslatingVoice
+                              ? null
+                              : () => _toggleVoiceNote(contact),
+                          icon: Icon(
+                            _isListening
+                                ? Icons.stop_circle_rounded
+                                : Icons.mic_rounded,
+                            color: _isListening
+                                ? AppTheme.accent
+                                : AppTheme.secondary,
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Record and translate',
+                          onPressed: _isListening || _isTranslatingVoice
+                              ? null
+                              : () => _toggleVoiceNote(
+                                    contact,
+                                    translate: true,
+                                  ),
+                          icon: _isTranslatingVoice
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.2,
+                                  ),
+                                )
+                              : const Icon(Icons.translate_rounded),
+                          color: AppTheme.primary,
+                        ),
+                      ],
                     ),
-                    child: contact.voiceTranscripts.isEmpty
-                        ? Text(
-                            'Tap the mic to record a spoken note and convert it into text.',
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (_isListening || _isTranslatingVoice) ...[
+                          LinearProgressIndicator(
+                            color: _isTranslatingVoice
+                                ? AppTheme.primary
+                                : AppTheme.secondary,
+                          ),
+                          const SizedBox(height: 12),
+                        ],
+                        if (contact.voiceTranscripts.isEmpty)
+                          Text(
+                            'Tap the mic to record, or use translate to save the note in English.',
                             style: TextStyle(color: AppTheme.textSoft(context)),
                           )
-                        : Column(
+                        else
+                          Column(
                             children: contact.voiceTranscripts
                                 .map((item) => _TranscriptTile(text: item))
                                 .toList(),
                           ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -493,6 +594,11 @@ class _ContactDetailScreenState extends State<ContactDetailScreen> {
       ),
     );
   }
+}
+
+Uri _whatsAppUri(String phone) {
+  final digits = phone.replaceAll(RegExp(r'\D'), '');
+  return Uri.parse('https://wa.me/$digits');
 }
 
 class _Header extends StatelessWidget {
@@ -774,6 +880,7 @@ class _TranscriptTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final translated = _TranslatedTranscript.from(text);
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 10),
@@ -788,16 +895,93 @@ class _TranscriptTile extends StatelessWidget {
           const Icon(Icons.mic_rounded, color: AppTheme.secondary),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(
-              text,
-              style: TextStyle(
-                color: AppTheme.textStrong(context),
-                height: 1.4,
-              ),
-            ),
+            child: translated == null
+                ? Text(
+                    text,
+                    style: TextStyle(
+                      color: AppTheme.textStrong(context),
+                      height: 1.4,
+                    ),
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _TranscriptLabel(
+                        label: 'Original',
+                        text: translated.original,
+                      ),
+                      const SizedBox(height: 10),
+                      _TranscriptLabel(
+                        label: 'English',
+                        text: translated.english,
+                      ),
+                    ],
+                  ),
           ),
         ],
       ),
     );
+  }
+}
+
+class _TranscriptLabel extends StatelessWidget {
+  const _TranscriptLabel({
+    required this.label,
+    required this.text,
+  });
+
+  final String label;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            color: AppTheme.textSoft(context),
+            fontSize: 12,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          text,
+          style: TextStyle(
+            color: AppTheme.textStrong(context),
+            height: 1.4,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TranslatedTranscript {
+  const _TranslatedTranscript({
+    required this.original,
+    required this.english,
+  });
+
+  final String original;
+  final String english;
+
+  static _TranslatedTranscript? from(String text) {
+    const originalPrefix = 'Original: ';
+    const englishPrefix = '\nEnglish: ';
+    if (!text.startsWith(originalPrefix) || !text.contains(englishPrefix)) {
+      return null;
+    }
+
+    final splitIndex = text.indexOf(englishPrefix);
+    final original = text.substring(originalPrefix.length, splitIndex).trim();
+    final english = text.substring(splitIndex + englishPrefix.length).trim();
+    if (original.isEmpty || english.isEmpty) {
+      return null;
+    }
+
+    return _TranslatedTranscript(original: original, english: english);
   }
 }

@@ -42,6 +42,7 @@ dependencies:
   flutter_local_notifications: ^17.2.2
   timezone: ^0.9.4
   flutter_timezone: ^1.0.8
+  connectivity_plus: ^5.0.2
 
 dev_dependencies:
   flutter_test:
@@ -56,6 +57,7 @@ flutter:
     - assets/images/tago-logo-no-caption.png
     - assets/images/nfc_plain_card.jpeg
     - assets/images/nfc_wood_card.jpeg
+    - assets/images/onboarding/
 
 flutter_launcher_icons:
   android: true

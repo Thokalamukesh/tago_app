@@ -105,6 +105,65 @@ class AiService {
     return _generateLocalMessage(contact, meetingContext);
   }
 
+  Future<String> translateText({
+    required String text,
+    String targetLanguage = 'en',
+  }) async {
+    final value = text.trim();
+    if (value.isEmpty) {
+      return '';
+    }
+
+    const endpoint = String.fromEnvironment('TRANSLATE_API');
+    if (endpoint.isNotEmpty) {
+      try {
+        final response = await http
+            .post(
+              Uri.parse(endpoint),
+              headers: <String, String>{'Content-Type': 'application/json'},
+              body: jsonEncode(<String, String>{
+                'text': value,
+                'targetLanguage': targetLanguage,
+              }),
+            )
+            .timeout(const Duration(seconds: 8));
+        if (response.statusCode >= 200 && response.statusCode < 300) {
+          final translated = _extractResponseMessage(response.body);
+          if (translated != null && translated.trim().isNotEmpty) {
+            return _cleanMessage(translated);
+          }
+        }
+      } catch (_) {
+        // Try the lightweight public endpoint below.
+      }
+    }
+
+    try {
+      final uri = Uri.https(
+        'translate.googleapis.com',
+        '/translate_a/single',
+        <String, String>{
+          'client': 'gtx',
+          'sl': 'auto',
+          'tl': targetLanguage,
+          'dt': 't',
+          'q': value,
+        },
+      );
+      final response = await http.get(uri).timeout(const Duration(seconds: 8));
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        final translated = _extractGoogleTranslateText(response.body);
+        if (translated != null && translated.trim().isNotEmpty) {
+          return _cleanMessage(translated);
+        }
+      }
+    } catch (_) {
+      // Fall through to original text so voice notes are still saved.
+    }
+
+    return value;
+  }
+
   String? _extractResponseMessage(String body) {
     if (body.trim().isEmpty) {
       return null;
@@ -128,6 +187,26 @@ class AiService {
     }
 
     return body.trim().isEmpty ? null : body.trim();
+  }
+
+  String? _extractGoogleTranslateText(String body) {
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is! List || decoded.isEmpty || decoded.first is! List) {
+        return null;
+      }
+
+      final buffer = StringBuffer();
+      for (final segment in decoded.first as List<dynamic>) {
+        if (segment is List && segment.isNotEmpty && segment.first is String) {
+          buffer.write(segment.first as String);
+        }
+      }
+      final translated = buffer.toString().trim();
+      return translated.isEmpty ? null : translated;
+    } catch (_) {
+      return null;
+    }
   }
 
   String _generateLocalMessage(ContactModel contact, String? meetingContext) {

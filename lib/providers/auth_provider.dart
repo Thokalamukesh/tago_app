@@ -26,6 +26,21 @@ class AuthProvider extends ChangeNotifier {
   bool get otpRequested => _otpRequested;
   bool get magicLinkSent => _magicLinkSent;
 
+  void syncCurrentUserFromRepository() {
+    final user = _repository.currentUser;
+    if (user == null) {
+      return;
+    }
+
+    _currentUser = user;
+    _pendingPhoneNumber = null;
+    _pendingEmailAddress = null;
+    _otpRequested = false;
+    _magicLinkSent = false;
+    _errorMessage = null;
+    notifyListeners();
+  }
+
   // ================= LOGIN =================
   Future<bool> login({required String email, required String password}) async {
     _setLoading(true);
@@ -100,10 +115,12 @@ class AuthProvider extends ChangeNotifier {
     try {
       await _repository.sendPhoneOtp(phoneNumber: phoneNumber);
       _pendingPhoneNumber = phoneNumber;
-      _otpRequested = true;
 
-      // sometimes user may not be created yet until OTP verified
       _currentUser = _repository.currentUser;
+      _otpRequested = _currentUser == null;
+      if (_currentUser != null) {
+        _pendingPhoneNumber = null;
+      }
 
       return true;
     } catch (error) {
@@ -144,6 +161,13 @@ class AuthProvider extends ChangeNotifier {
       _otpRequested = false;
       return true;
     } catch (error) {
+      final user = _repository.currentUser;
+      if (user != null) {
+        _currentUser = user;
+        _pendingPhoneNumber = null;
+        _otpRequested = false;
+        return true;
+      }
       _errorMessage = _formatError(error);
       return false;
     } finally {

@@ -12,7 +12,7 @@ import 'repositories/auth_repository.dart';
 import 'repositories/card_repository.dart';
 import 'repositories/contact_repository.dart';
 import 'repositories/nfc_order_repository.dart';
-import 'screens/auth/auth_gate.dart';
+import 'screens/onboarding/onboarding_gate.dart';
 import 'screens/public/public_card_screen.dart';
 import 'services/ai_service.dart';
 import 'services/auth_service.dart';
@@ -163,7 +163,7 @@ class GoCardApp extends StatelessWidget {
             theme: AppTheme.lightTheme,
             darkTheme: AppTheme.darkTheme,
             themeMode: settings.themeMode,
-            home: const AuthGate(),
+            home: const OnboardingGate(),
           );
         },
       ),

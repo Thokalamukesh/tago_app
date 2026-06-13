@@ -147,10 +147,14 @@ class ContactProvider extends ChangeNotifier {
     return null;
   }
 
-  Future<void> upsertContact(ContactModel contact) async {
-    final enriched = await _enrichLeadInsights(contact);
-    await _contactRepository.upsertContact(enriched);
-    _upsertContactInMemory(enriched);
+  Future<void> upsertContact(
+    ContactModel contact, {
+    bool enrichLeadInsights = true,
+  }) async {
+    final savedContact =
+        enrichLeadInsights ? await _enrichLeadInsights(contact) : contact;
+    await _contactRepository.upsertContact(savedContact);
+    _upsertContactInMemory(savedContact);
     await _notificationService.syncScheduledReminders(_contacts);
   }
 

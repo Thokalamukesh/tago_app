@@ -154,6 +154,14 @@
           }
         },
         {
+          "client_id": "703665128118-p6pq1mrmjssltgnu1urioqbvdd1oj7hh.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.sirixo.tago",
+            "certificate_hash": "b055ae2059cda0688651c3adf3d14c7b217a79ec"
+          }
+        },
+        {
           "client_id": "703665128118-2o3egpkh0lcem8knjb98ib6pcm6d2fdg.apps.googleusercontent.com",
           "client_type": 3
         }

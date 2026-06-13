@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
 
+import '../../models/contact_model.dart';
 import '../../providers/contact_provider.dart';
 import '../../utils/app_theme.dart';
 import '../../widgets/ai_spark_loading.dart';
@@ -24,6 +26,56 @@ class _ContactsScreenState extends State<ContactsScreen> {
     super.dispose();
   }
 
+  Future<void> _shareContactsCsv(List<ContactModel> contacts) async {
+    if (contacts.isEmpty) {
+      return;
+    }
+
+    final rows = <List<String>>[
+      <String>[
+        'Name',
+        'Company',
+        'Role',
+        'Phone',
+        'Email',
+        'Website',
+        'LinkedIn',
+        'Tags',
+        'Priority',
+        'Reminder',
+        'Notes',
+      ],
+      for (final contact in contacts)
+        <String>[
+          contact.name,
+          contact.company,
+          contact.role,
+          contact.phone,
+          contact.email,
+          contact.website,
+          contact.linkedin,
+          contact.tags.join('; '),
+          contact.leadScore.label,
+          contact.reminderAt?.toIso8601String() ?? '',
+          contact.note,
+        ],
+    ];
+
+    final csv = rows.map((row) => row.map(_escapeCsvCell).join(',')).join('\n');
+    await Share.share(csv, subject: 'Contacts export');
+  }
+
+  String _escapeCsvCell(String value) {
+    final normalized = value.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+    final escaped = normalized.replaceAll('"', '""');
+    if (escaped.contains(',') ||
+        escaped.contains('"') ||
+        escaped.contains('\n')) {
+      return '"$escaped"';
+    }
+    return escaped;
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<ContactProvider>();
@@ -44,6 +96,30 @@ class _ContactsScreenState extends State<ContactsScreen> {
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Contacts',
+                          style: TextStyle(
+                            color: AppTheme.textStrong(context),
+                            fontSize: 28,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                      IconButton.filledTonal(
+                        tooltip: 'Export CSV',
+                        onPressed: provider.contacts.isEmpty
+                            ? null
+                            : () => _shareContactsCsv(provider.contacts),
+                        icon: const Icon(Icons.ios_share_rounded),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
                   child: TextField(
                     controller: _searchController,
                     onChanged: provider.setSearchQuery,

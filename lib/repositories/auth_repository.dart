@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -12,6 +11,7 @@ import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 import '../models/user_model.dart';
 import '../services/auth_service.dart';
+import '../services/phone_otp_service.dart';
 
 abstract class IAuthRepository {
   UserModel? get currentUser;
@@ -146,22 +146,20 @@ class FirebaseAuthRepository implements IAuthRepository {
   static const String _iosBundleId = 'com.example.goCard';
   static const String _emailLinkUrl =
       'https://tago-6b7e7.firebaseapp.com/finishSignIn';
-  static const bool _firebasePhoneAuthTestMode = bool.fromEnvironment(
-    'FIREBASE_PHONE_AUTH_TEST_MODE',
-    defaultValue: false,
-  );
-
   FirebaseAuthRepository({
     FirebaseAuth? firebaseAuth,
     FirebaseFirestore? firestore,
     GoogleSignIn? googleSignIn,
+    PhoneOtpService? phoneOtpService,
   })  : _firebaseAuth = firebaseAuth ?? FirebaseAuth.instance,
         _firestore = firestore ?? FirebaseFirestore.instance,
-        _googleSignIn = googleSignIn ?? _createGoogleSignIn();
+        _googleSignIn = googleSignIn ?? _createGoogleSignIn(),
+        _phoneOtpService = phoneOtpService ?? PhoneOtpService();
 
   final FirebaseAuth _firebaseAuth;
   final FirebaseFirestore _firestore;
   final GoogleSignIn _googleSignIn;
+  final PhoneOtpService _phoneOtpService;
   String? _phoneVerificationId;
   int? _phoneResendToken;
 
@@ -243,7 +241,8 @@ class FirebaseAuthRepository implements IAuthRepository {
       final user = await _readOrCreateUserOrFallback(firebaseUser);
       _currentUserCache = user;
       return user;
-    } on FirebaseAuthException catch (error) {
+    } on FirebaseAuthException catch (error, stackTrace) {
+      _logAuthException('signIn', error, stackTrace);
       throw Exception(_messageForAuthError(error));
     }
   }
@@ -273,7 +272,8 @@ class FirebaseAuthRepository implements IAuthRepository {
       }
       _currentUserCache = user;
       return user;
-    } on FirebaseAuthException catch (error) {
+    } on FirebaseAuthException catch (error, stackTrace) {
+      _logAuthException('signUp', error, stackTrace);
       throw Exception(_messageForAuthError(error));
     }
   }
@@ -313,7 +313,8 @@ class FirebaseAuthRepository implements IAuthRepository {
       throw Exception(
         'Google sign-in failed. Enable Google provider and add SHA-1/SHA-256 in Firebase.',
       );
-    } on FirebaseAuthException catch (error) {
+    } on FirebaseAuthException catch (error, stackTrace) {
+      _logAuthException('signInWithGoogle', error, stackTrace);
       throw Exception(_messageForAuthError(error));
     }
   }
@@ -363,7 +364,8 @@ class FirebaseAuthRepository implements IAuthRepository {
         throw Exception('Apple sign-in was cancelled.');
       }
       throw Exception('Apple sign-in failed. Please try again.');
-    } on FirebaseAuthException catch (error) {
+    } on FirebaseAuthException catch (error, stackTrace) {
+      _logAuthException('signInWithApple', error, stackTrace);
       throw Exception(_messageForAuthError(error));
     }
   }
@@ -376,71 +378,32 @@ class FirebaseAuthRepository implements IAuthRepository {
       );
     }
 
-    final normalizedPhone = _normalizePhoneNumber(phoneNumber);
-    final completer = Completer<void>();
+    final normalizedPhone = PhoneOtpService.normalizePhoneNumber(phoneNumber);
     _phoneVerificationId = null;
 
-    await _configurePhoneAuthSettings();
+    try {
+      final result = await _phoneOtpService.sendOtp(
+        phoneNumber: normalizedPhone,
+        forceResendingToken: _phoneResendToken,
+      );
 
-    await _firebaseAuth.verifyPhoneNumber(
-      phoneNumber: normalizedPhone,
-      forceResendingToken: _phoneResendToken,
-      timeout: const Duration(seconds: 60),
-      verificationCompleted: (credential) async {
-        debugPrint('PhoneAuth: verificationCompleted');
-        try {
-          final authResult =
-              await _firebaseAuth.signInWithCredential(credential);
-          final firebaseUser = authResult.user;
-          if (firebaseUser != null) {
-            final user = await _readOrCreateUserOrFallback(firebaseUser);
-            _currentUserCache = user;
-          }
-          if (!completer.isCompleted) {
-            completer.complete();
-          }
-        } catch (error) {
-          if (!completer.isCompleted) {
-            completer.completeError(error);
-          }
-        }
-      },
-      verificationFailed: (error) {
-        debugPrint(
-          'PhoneAuth: verificationFailed code=${error.code} message=${error.message}',
-        );
-        if (!completer.isCompleted) {
-          completer.completeError(Exception(_messageForAuthError(error)));
-        }
-      },
-      codeSent: (verificationId, resendToken) {
-        debugPrint('PhoneAuth: codeSent');
-        _phoneVerificationId = verificationId;
-        _phoneResendToken = resendToken;
-        if (!completer.isCompleted) {
-          completer.complete();
-        }
-      },
-      codeAutoRetrievalTimeout: (verificationId) {
-        debugPrint('PhoneAuth: codeAutoRetrievalTimeout');
-        _phoneVerificationId ??= verificationId;
-      },
-    );
+      _phoneVerificationId = result.verificationId;
+      _phoneResendToken = result.resendToken ?? _phoneResendToken;
 
-    await completer.future;
-  }
-
-  Future<void> _configurePhoneAuthSettings() async {
-    if (!kDebugMode) {
-      return;
+      final autoVerifiedCredential = result.autoVerifiedCredential;
+      if (autoVerifiedCredential != null) {
+        final authResult =
+            await _firebaseAuth.signInWithCredential(autoVerifiedCredential);
+        final firebaseUser = authResult.user;
+        if (firebaseUser != null) {
+          final user = await _readOrCreateUserOrFallback(firebaseUser);
+          _currentUserCache = user;
+        }
+      }
+    } on FirebaseAuthException catch (error, stackTrace) {
+      _logAuthException('sendPhoneOtp', error, stackTrace);
+      throw Exception(_messageForAuthError(error));
     }
-
-    // Keep test mode opt-in only. Real devices should use Firebase's normal
-    // Play Integrity flow; reCAPTCHA is only a native SDK fallback.
-    await _firebaseAuth.setSettings(
-      appVerificationDisabledForTesting: _firebasePhoneAuthTestMode,
-      forceRecaptchaFlow: false,
-    );
   }
 
   @override
@@ -465,7 +428,8 @@ class FirebaseAuthRepository implements IAuthRepository {
       _currentUserCache = user;
       _phoneVerificationId = null;
       return user;
-    } on FirebaseAuthException catch (error) {
+    } on FirebaseAuthException catch (error, stackTrace) {
+      _logAuthException('verifyPhoneOtp', error, stackTrace);
       throw Exception(_messageForAuthError(error));
     }
   }
@@ -769,17 +733,6 @@ class FirebaseAuthRepository implements IAuthRepository {
     return RegExp(pattern).hasMatch(value);
   }
 
-  String _normalizePhoneNumber(String value) {
-    final trimmed = value.trim().replaceAll(' ', '');
-    if (trimmed.isEmpty) {
-      throw Exception('Phone number is required.');
-    }
-    if (!trimmed.startsWith('+')) {
-      throw Exception('Use phone number with country code (example: +91...).');
-    }
-    return trimmed;
-  }
-
   bool _isProfileSyncFailure(Object error) {
     if (error is FirebaseException) {
       const handledCodes = <String>{
@@ -826,5 +779,13 @@ class FirebaseAuthRepository implements IAuthRepository {
     final familyName = credential.familyName?.trim() ?? '';
     final fullName = '$givenName $familyName'.trim();
     return fullName.isEmpty ? null : fullName;
+  }
+
+  void _logAuthException(
+    String context,
+    FirebaseAuthException error,
+    StackTrace stackTrace,
+  ) {
+    PhoneOtpService.logFirebaseAuthException(context, error, stackTrace);
   }
 }
